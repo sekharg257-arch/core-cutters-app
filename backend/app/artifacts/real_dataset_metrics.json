@@ -1,0 +1,85 @@
+{
+  "generated_at": "2026-12-03T17:09:57.056292+00:00",
+  "split_strategy": "stratified_80_20",
+  "datasets": {
+    "uci_seismic_bumps": {
+      "name": "UCI Seismic Bumps (Coal Mine)",
+      "dataset_source": "https://archive.ics.uci.edu/ml/machine-learning-databases/00266/seismic-bumps.arff",
+      "trainer_backend": "numpy_cart_fallback",
+      "sample_count": 2584,
+      "train_samples": 2067,
+      "test_samples": 517,
+      "feature_count": 18,
+      "labels": [
+        "HAZARD",
+        "NON_HAZARD"
+      ],
+      "class_distribution": {
+        "HAZARD": 170,
+        "NON_HAZARD": 2414
+      },
+      "imbalance_ratio": 14.2,
+      "nominal_noise_cv": 0.6216,
+      "isolation_forest_roc_auc": 0.7127,
+      "accuracy": 0.9284,
+      "precision_macro": 0.6931,
+      "recall_macro": 0.6336,
+      "f1_macro": 0.6565,
+      "roc_auc": 0.8045,
+      "confusion_matrix": [
+        [
+          10,
+          24
+        ],
+        [
+          13,
+          470
+        ]
+      ]
+    },
+    "uci_gas_sensor_drift": {
+      "name": "UCI Gas Sensor Array Drift (MOX)",
+      "dataset_source": "https://archive.ics.uci.edu/static/public/224/gas+sensor+array+drift+dataset.zip",
+      "trainer_backend": "numpy_cart_fallback",
+      "sample_count": 3275,
+      "train_samples": 2620,
+      "test_samples": 655,
+      "feature_count": 32,
+      "labels": [
+        "HAZARD_GAS",
+        "NOMINAL_GAS"
+      ],
+      "class_distribution": {
+        "HAZARD_GAS": 1400,
+        "NOMINAL_GAS": 1875
+      },
+      "imbalance_ratio": 1.34,
+      "nominal_noise_cv": 0.6343,
+      "isolation_forest_roc_auc": 0.8885,
+      "accuracy": 0.9969,
+      "precision_macro": 0.9965,
+      "recall_macro": 0.9973,
+      "f1_macro": 0.9969,
+      "roc_auc": 1.0,
+      "confusion_matrix": [
+        [
+          280,
+          0
+        ],
+        [
+          2,
+          373
+        ]
+      ]
+    }
+  },
+  "summary": {
+    "datasets_evaluated": 2,
+    "avg_accuracy": 0.9627,
+    "avg_f1_macro": 0.8267,
+    "avg_roc_auc": 0.9022,
+    "seismic_imbalance_ratio": 14.2,
+    "learned_noise_scale": 1.428
+  },
+  "disclaimer": "Offline benchmark on real public UCI mining & MOX gas datasets. Kept strictly separate from live 10-channel ESP32 anomaly scores and simulated scenarios."
+}

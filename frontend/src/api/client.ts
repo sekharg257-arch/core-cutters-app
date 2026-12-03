@@ -281,7 +281,33 @@ export const api = {
     ),
 
   getMlMetrics: () =>
-    request<{ metrics: Record<string, unknown>; feedback_samples: number }>("/api/v1/ml/metrics"),
+    request<{
+      metrics: Record<string, unknown>;
+      real_dataset_metrics?: {
+        generated_at?: string;
+        split_strategy?: string;
+        datasets?: Record<
+          string,
+          {
+            name: string;
+            dataset_source: string;
+            sample_count: number;
+            accuracy: number;
+            f1_macro: number;
+            roc_auc: number;
+            isolation_forest_roc_auc?: number;
+          }
+        >;
+        summary?: {
+          datasets_evaluated: number;
+          avg_accuracy: number;
+          avg_f1_macro: number;
+          avg_roc_auc: number;
+        };
+        disclaimer?: string;
+      };
+      feedback_samples: number;
+    }>("/api/v1/ml/metrics"),
 
   retrainMlModel: () =>
     request<{

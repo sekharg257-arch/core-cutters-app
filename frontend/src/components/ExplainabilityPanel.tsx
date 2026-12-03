@@ -1,4 +1,6 @@
-import { Brain, GitCompareArrows, Info, TrendingUp } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Brain, Database, GitCompareArrows, Info, TrendingUp } from "lucide-react";
+import { api } from "../api/client";
 import type { TelemetryPacket } from "../types";
 import { RiskBadge } from "./StatusBadge";
 
@@ -26,6 +28,44 @@ export function ExplainabilityPanel({
   node1: TelemetryPacket | null;
   node2: TelemetryPacket | null;
 }) {
+  const [realBenchmarks, setRealBenchmarks] = useState<{
+    datasets?: Record<
+      string,
+      {
+        name: string;
+        sample_count: number;
+        accuracy: number;
+        f1_macro: number;
+        roc_auc: number;
+        isolation_forest_roc_auc?: number;
+      }
+    >;
+    summary?: {
+      avg_accuracy: number;
+      avg_f1_macro: number;
+      avg_roc_auc: number;
+    };
+    disclaimer?: string;
+  } | null>(null);
+  const [benchStatus, setBenchStatus] = useState<"loading" | "ready" | "error">("loading");
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getMlMetrics()
+      .then((res) => {
+        if (!active) return;
+        setRealBenchmarks(res.real_dataset_metrics ?? null);
+        setBenchStatus("ready");
+      })
+      .catch(() => {
+        if (active) setBenchStatus("error");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const primary =
     node1 && node2
       ? (node1.anomaly_score ?? -1) >= (node2.anomaly_score ?? -1)
@@ -229,6 +269,67 @@ export function ExplainabilityPanel({
             <span>{exp.disclaimer}</span>
           </div>
         </div>
+      </div>
+
+      {/* Compact Real Public Dataset Validation (Offline Benchmark — Separate from Live ESP32 Score) */}
+      <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <div className="flex items-center gap-2">
+            <Database className="w-4 h-4 text-sky-500" />
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              Real Dataset Validation (Offline UCI Benchmark — Separate from Live ESP32 Score)
+            </h4>
+          </div>
+          {realBenchmarks?.summary && (
+            <span className="px-2 py-0.5 rounded bg-sky-500/10 border border-sky-500/30 font-mono text-[11px] text-sky-600 dark:text-sky-400 font-semibold">
+              Avg F1: {(realBenchmarks.summary.avg_f1_macro * 100).toFixed(1)}% • Avg Acc:{" "}
+              {(realBenchmarks.summary.avg_accuracy * 100).toFixed(1)}%
+            </span>
+          )}
+        </div>
+
+        {benchStatus === "loading" && (
+          <p className="text-xs text-slate-500">Loading real dataset validation metrics...</p>
+        )}
+        {benchStatus === "error" && (
+          <p className="text-xs text-rose-500">Could not load real dataset validation metrics.</p>
+        )}
+        {benchStatus === "ready" &&
+          (!realBenchmarks?.datasets || Object.keys(realBenchmarks.datasets).length === 0) && (
+            <p className="text-xs text-slate-500">
+              No offline UCI benchmark metrics found yet. Run backend/scripts/train_real_datasets.py.
+            </p>
+          )}
+        {benchStatus === "ready" &&
+          realBenchmarks?.datasets &&
+          Object.keys(realBenchmarks.datasets).length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              {Object.entries(realBenchmarks.datasets).map(([key, ds]) => (
+                <div
+                  key={key}
+                  className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div>
+                    <div className="font-semibold text-slate-800 dark:text-slate-100">{ds.name}</div>
+                    <div className="text-[11px] text-slate-500">
+                      80/20 Stratified Split • n={ds.sample_count.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="text-right font-mono">
+                    <div className="font-bold text-indigo-500">
+                      F1 {(ds.f1_macro * 100).toFixed(1)}% • Acc {(ds.accuracy * 100).toFixed(1)}%
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      RF AUC {ds.roc_auc.toFixed(3)}
+                      {ds.isolation_forest_roc_auc !== undefined
+                        ? ` • IsoForest AUC ${ds.isolation_forest_roc_auc.toFixed(3)}`
+                        : ""}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
       </div>
     </div>
   );

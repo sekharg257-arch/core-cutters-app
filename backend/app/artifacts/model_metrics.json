@@ -3,11 +3,24 @@
   "hybrid_model_name": "Hybrid RF + IsolationForest",
   "model_version": "3.0.0",
   "trainer_backend": "numpy_cart_fallback",
-  "trained_at": "2026-12-03T16:27:39.805747+00:00",
-  "data_source": "synthetic_multidomain_v3",
-  "total_samples": 1800,
-  "train_samples": 1440,
-  "test_samples": 360,
+  "trained_at": "2026-12-03T17:07:35.929929+00:00",
+  "data_source": "synthetic_10ch_uci_calibrated_v3",
+  "data_provenance": {
+    "live_model_training_source": "synthetic_10ch_uci_calibrated_v3",
+    "calibration_priors_from": "UCI Seismic Bumps (Coal Mine) + UCI Gas Sensor Array Drift (MOX)",
+    "priors_source_file": "real_dataset_metrics.json",
+    "uci_seismic_imbalance_ratio": 14.2,
+    "learned_noise_scale": 1.428,
+    "class_distribution": {
+      "CRITICAL": 138,
+      "SAFE": 1080,
+      "WARNING": 217
+    },
+    "strict_simulation_separation": true
+  },
+  "total_samples": 1435,
+  "train_samples": 1148,
+  "test_samples": 287,
   "accuracy": 1.0,
   "precision_macro": 1.0,
   "recall_macro": 1.0,
@@ -19,31 +32,31 @@
   ],
   "confusion_matrix": [
     [
-      120,
+      216,
       0,
       0
     ],
     [
       0,
-      120,
+      43,
       0
     ],
     [
       0,
       0,
-      120
+      28
     ]
   ],
   "feature_importances": {
-    "mq4_adc": 0.1242,
-    "mq135_adc": 0.1221,
-    "mq2_adc": 0.2484,
-    "temp_c": 0.0549,
-    "humidity_pct": 0.0016,
-    "piezo_adc": 0.1004,
-    "hx711_raw": 0.1171,
-    "distance_cm": 0.0274,
-    "accel_mag": 0.1024,
-    "gyro_mag": 0.1013
+    "mq4_adc": 0.1298,
+    "mq135_adc": 0.1163,
+    "mq2_adc": 0.2604,
+    "temp_c": 0.0517,
+    "humidity_pct": 0.0033,
+    "piezo_adc": 0.1158,
+    "hx711_raw": 0.1093,
+    "distance_cm": 0.0356,
+    "accel_mag": 0.0875,
+    "gyro_mag": 0.0903
   }
 }

@@ -17,6 +17,7 @@ from ..ml_engine import (
     ARTIFACTS_DIR,
     _load_rf_bundle,
     get_model_metrics,
+    get_real_dataset_metrics,
 )
 from ..models import AlertFeedback, AlertRecord, TelemetryRecord, User
 from ..pipeline import record_audit
@@ -51,6 +52,7 @@ def read_ml_metrics(
     )
     return {
         "metrics": get_model_metrics(),
+        "real_dataset_metrics": get_real_dataset_metrics(),
         "feedback_samples": feedback_count,
     }
 

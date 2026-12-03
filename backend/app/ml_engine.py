@@ -41,6 +41,17 @@ def get_model_metrics() -> dict[str, Any]:
     except Exception:
         return {}
 
+
+@lru_cache(maxsize=1)
+def get_real_dataset_metrics() -> dict[str, Any]:
+    metrics_path = ARTIFACTS_DIR / "real_dataset_metrics.json"
+    if not metrics_path.is_file():
+        return {}
+    try:
+        return json.loads(metrics_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
 FEATURE_LABELS: dict[str, tuple[str, str]] = {
     "mq4_adc": ("MQ-4 Methane ADC", "gas"),
     "mq135_adc": ("MQ-135 Air Quality ADC", "gas"),
