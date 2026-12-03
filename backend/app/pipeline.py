@@ -1,0 +1,659 @@
+"""Core telemetry processing pipeline, multi-tenant seeding, and WebSocket hub."""
+
+import asyncio
+from datetime import datetime, timedelta, timezone
+import json
+from typing import Any
+
+from fastapi import WebSocket
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from .config import get_settings
+from .ml_engine import analyze_telemetry
+from .models import (
+    AlertRecord,
+    AuditLog,
+    NodeConfig,
+    Organization,
+    Site,
+    TelemetryRecord,
+    User,
+)
+from .notifier import dispatch_webhook, get_webhook_config
+from .security import generate_8char_code, hash_password, verify_password
+from .sensor_health import (
+    DEFAULT_SENSOR_STATUS,
+    DEFAULT_THRESHOLDS,
+    evaluate_sensor_health,
+)
+from .simulator import TelemetrySimulator
+
+
+class ConnectionManager:
+    """Tracks active WebSocket dashboard subscribers scoped by organization."""
+
+    def __init__(self) -> None:
+        self._connections: list[tuple[WebSocket, int]] = []
+
+    async def connect(self, websocket: WebSocket, org_id: int) -> None:
+        await websocket.accept()
+        self._connections.append((websocket, org_id))
+
+    def disconnect(self, websocket: WebSocket) -> None:
+        self._connections = [(ws, oid) for ws, oid in self._connections if ws is not websocket]
+
+    async def broadcast(self, payload: dict[str, Any], org_id: int = 1) -> None:
+        stale: list[WebSocket] = []
+        for ws, oid in list(self._connections):
+            if oid != org_id:
+                continue
+            try:
+                await ws.send_json(payload)
+            except Exception:
+                stale.append(ws)
+        for ws in stale:
+            self.disconnect(ws)
+
+
+ws_manager = ConnectionManager()
+simulator = TelemetrySimulator(seed=42)
+
+
+def serialize_telemetry(row: TelemetryRecord) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "org_id": row.org_id,
+        "node_id": row.node_id,
+        "packet_seq": row.packet_seq,
+        "message_id": row.message_id,
+        "gateway_id": row.gateway_id,
+        "timestamp": row.timestamp.isoformat() if row.timestamp else None,
+        "is_simulated": row.is_simulated,
+        "scenario": row.scenario,
+        "readings": json.loads(row.readings_json),
+        "health": json.loads(row.health_json),
+        "anomaly_score": row.anomaly_score,
+        "risk_level": row.risk_level,
+        "explainability": json.loads(row.explainability_json),
+    }
+
+
+def serialize_alert(row: AlertRecord) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "org_id": row.org_id,
+        "node_id": row.node_id,
+        "timestamp": row.timestamp.isoformat() if row.timestamp else None,
+        "severity": row.severity,
+        "title": row.title,
+        "message": row.message,
+        "explainability": json.loads(row.explainability_json),
+        "is_simulated": row.is_simulated,
+        "status": row.status,
+        "acknowledged_by": row.acknowledged_by,
+        "acknowledged_at": row.acknowledged_at.isoformat() if row.acknowledged_at else None,
+        "resolution_note": row.resolution_note,
+    }
+
+
+def serialize_node_config(row: NodeConfig) -> dict[str, Any]:
+    return {
+        "node_id": row.node_id,
+        "org_id": row.org_id,
+        "site_id": row.site_id,
+        "name": row.name,
+        "location_label": row.location_label,
+        "sensors": json.loads(row.sensors_json),
+        "thresholds": json.loads(row.thresholds_json),
+        "calibration": json.loads(row.calibration_json or "{}"),
+        "firmware_version": row.firmware_version,
+        "last_seen_at": row.last_seen_at.isoformat() if row.last_seen_at else None,
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }
+
+
+_CALIBRATION_FIELD_MAP: tuple[tuple[str, str], ...] = (
+    ("hx711_raw", "hx711_tare"),
+    ("distance_cm", "distance_baseline_cm"),
+    ("mq4_adc", "mq4_baseline_adc"),
+    ("mq135_adc", "mq135_baseline_adc"),
+    ("mq2_adc", "mq2_baseline_adc"),
+)
+
+
+def apply_calibration_offsets(
+    readings: dict[str, Any],
+    calibration: dict[str, Any],
+) -> tuple[dict[str, Any], bool]:
+    """Apply per-node zero/tare baseline offsets to raw numeric readings."""
+    if not calibration:
+        return dict(readings), False
+    adjusted = dict(readings)
+    applied = False
+    for reading_key, cal_key in _CALIBRATION_FIELD_MAP:
+        offset = calibration.get(cal_key)
+        raw_val = adjusted.get(reading_key)
+        if (
+            isinstance(offset, (int, float))
+            and not isinstance(offset, bool)
+            and isinstance(raw_val, (int, float))
+            and not isinstance(raw_val, bool)
+        ):
+            adjusted[reading_key] = round(float(raw_val) - float(offset), 3)
+            applied = True
+    return adjusted, applied
+
+
+def record_audit(
+    db: Session,
+    actor_username: str,
+    actor_role: str,
+    action: str,
+    target: str,
+    details: str,
+    org_id: int = 1,
+) -> None:
+    """Persist an immutable operator/admin action into audit_logs."""
+    db.add(
+        AuditLog(
+            org_id=org_id,
+            actor_username=actor_username,
+            actor_role=actor_role,
+            action=action,
+            target=target,
+            details=details,
+        )
+    )
+    db.commit()
+
+
+def _primary_metric_key(explainability: dict[str, Any]) -> str:
+    contributors = explainability.get("top_contributors") or []
+    if contributors and isinstance(contributors[0], dict):
+        return str(contributors[0].get("feature") or "ensemble")
+    return "ensemble"
+
+
+def _maybe_create_alert(
+    db: Session,
+    record: TelemetryRecord,
+    explainability: dict[str, Any],
+) -> AlertRecord | None:
+    """Create an alert with consecutive-frame hysteresis, deduplication, and cooldown."""
+    settings = get_settings()
+    offline = explainability.get("offline_sensors", [])
+    hysteresis_frames = max(1, int(settings.alert_hysteresis_frames))
+    cooldown_seconds = max(0, int(settings.alert_cooldown_seconds))
+
+    if record.risk_level in ("WARNING", "CRITICAL"):
+        recent = (
+            db.query(TelemetryRecord)
+            .filter(
+                TelemetryRecord.org_id == record.org_id,
+                TelemetryRecord.node_id == record.node_id,
+                TelemetryRecord.is_simulated == record.is_simulated,
+            )
+            .order_by(TelemetryRecord.timestamp.desc(), TelemetryRecord.id.desc())
+            .limit(hysteresis_frames)
+            .all()
+        )
+        if len(recent) < hysteresis_frames:
+            return None
+        if not all(r.risk_level in ("WARNING", "CRITICAL") for r in recent):
+            return None
+
+        if record.risk_level == "CRITICAL" and all(r.risk_level == "CRITICAL" for r in recent):
+            severity = "CRITICAL"
+        else:
+            severity = "WARNING"
+        title_suffix = f"{severity} Anomaly"
+        msg = explainability.get("summary", "Abnormal multi-sensor pattern detected.")
+        metric_key = _primary_metric_key(explainability)
+    elif offline:
+        severity = "SENSOR_OFFLINE"
+        title_suffix = "Sensor Offline"
+        msg = f"Offline sensor(s) excluded from scoring: {', '.join(offline)}."
+        metric_key = "offline"
+    else:
+        return None
+
+    existing_open = (
+        db.query(AlertRecord)
+        .filter(
+            AlertRecord.org_id == record.org_id,
+            AlertRecord.node_id == record.node_id,
+            AlertRecord.severity == severity,
+            AlertRecord.status == "OPEN",
+            AlertRecord.is_simulated == record.is_simulated,
+        )
+        .order_by(AlertRecord.timestamp.desc())
+        .first()
+    )
+    if existing_open is not None:
+        return None
+
+    if cooldown_seconds > 0:
+        rec_ts = (
+            record.timestamp
+            if record.timestamp.tzinfo
+            else record.timestamp.replace(tzinfo=timezone.utc)
+        )
+        cutoff = rec_ts - timedelta(seconds=cooldown_seconds)
+        recent_alerts = (
+            db.query(AlertRecord)
+            .filter(
+                AlertRecord.org_id == record.org_id,
+                AlertRecord.node_id == record.node_id,
+                AlertRecord.severity == severity,
+                AlertRecord.is_simulated == record.is_simulated,
+                AlertRecord.timestamp >= cutoff,
+            )
+            .order_by(AlertRecord.timestamp.desc())
+            .all()
+        )
+        for prev in recent_alerts:
+            try:
+                prev_exp = json.loads(prev.explainability_json)
+            except Exception:
+                prev_exp = {}
+            prev_metric = "offline" if severity == "SENSOR_OFFLINE" else _primary_metric_key(prev_exp)
+            if prev_metric == metric_key or severity == "SENSOR_OFFLINE":
+                return None
+
+    prefix = "[SIMULATED] " if record.is_simulated else ""
+    alert = AlertRecord(
+        org_id=record.org_id,
+        node_id=record.node_id,
+        timestamp=record.timestamp,
+        severity=severity,
+        title=f"{prefix}{record.node_id.upper()} {title_suffix}",
+        message=msg,
+        explainability_json=json.dumps(explainability),
+        is_simulated=record.is_simulated,
+        status="OPEN",
+    )
+    db.add(alert)
+    db.commit()
+    db.refresh(alert)
+    return alert
+
+
+def process_telemetry_packet(
+    db: Session,
+    node_id: str,
+    readings: dict[str, Any],
+    timestamp: datetime | None = None,
+    is_simulated: bool = False,
+    scenario: str | None = None,
+    packet_seq: int | None = None,
+    firmware_version: str | None = None,
+    org_id_override: int | None = None,
+    sensor_health_override: dict[str, dict[str, Any]] | None = None,
+    message_id: str | None = None,
+    gateway_id: str | None = None,
+    deduplicate_sequence: bool = True,
+    now_override: datetime | None = None,
+) -> tuple[TelemetryRecord, AlertRecord | None]:
+    """Validate, deduplicate, score, persist, and optionally alert on a single node packet."""
+    ts = timestamp or datetime.now(timezone.utc)
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+
+    node_cfg = db.query(NodeConfig).filter(NodeConfig.node_id == node_id).first()
+    org_id = node_cfg.org_id if node_cfg else (org_id_override or 1)
+    if org_id_override is not None and node_cfg is not None and node_cfg.org_id != org_id_override:
+        raise ValueError(f"Node {node_id} does not belong to organization {org_id_override}.")
+
+    if message_id is not None:
+        duplicate_message = (
+            db.query(TelemetryRecord)
+            .filter(TelemetryRecord.message_id == message_id)
+            .first()
+        )
+        if duplicate_message is not None:
+            return duplicate_message, None
+
+    # Duplicate packet protection for real hardware sequence IDs
+    if deduplicate_sequence and packet_seq is not None and not is_simulated:
+        dup = (
+            db.query(TelemetryRecord)
+            .filter(
+                TelemetryRecord.org_id == org_id,
+                TelemetryRecord.node_id == node_id,
+                TelemetryRecord.packet_seq == packet_seq,
+                TelemetryRecord.is_simulated.is_(False),
+            )
+            .order_by(TelemetryRecord.id.desc())
+            .first()
+        )
+        if dup is not None:
+            return dup, None
+
+    if node_cfg is not None:
+        node_cfg.last_seen_at = now_override or datetime.now(timezone.utc)
+        if firmware_version:
+            node_cfg.firmware_version = firmware_version
+
+    sensor_cfg = (
+        json.loads(node_cfg.sensors_json)
+        if node_cfg
+        else dict(DEFAULT_SENSOR_STATUS.get(node_id, {}))
+    )
+    thresholds = (
+        json.loads(node_cfg.thresholds_json)
+        if node_cfg
+        else dict(DEFAULT_THRESHOLDS)
+    )
+
+    hist_rows = (
+        db.query(TelemetryRecord)
+        .filter(
+            TelemetryRecord.org_id == org_id,
+            TelemetryRecord.node_id == node_id,
+            TelemetryRecord.is_simulated == is_simulated,
+        )
+        .order_by(TelemetryRecord.timestamp.desc())
+        .limit(80)
+        .all()
+    )
+    hist_rows_chrono = list(reversed(hist_rows))
+    recent_readings = [json.loads(r.readings_json) for r in hist_rows_chrono]
+
+    health = evaluate_sensor_health(
+        node_id=node_id,
+        readings=readings,
+        sensor_config=sensor_cfg,
+        timestamp=ts,
+        recent_readings=recent_readings,
+        stale_seconds=float(thresholds.get("stale_seconds", 45.0)),
+        stuck_window=int(thresholds.get("stuck_window", 6.0)),
+        now=now_override,
+    )
+    if sensor_health_override:
+        for sensor_name, sensor_health in sensor_health_override.items():
+            health["sensors"][sensor_name] = sensor_health
+        counts: dict[str, int] = {}
+        for sensor_health in health["sensors"].values():
+            state = sensor_health["status"]
+            counts[state] = counts.get(state, 0) + 1
+        health["summary"]["total"] = len(health["sensors"])
+        health["summary"]["counts"] = counts
+
+    ml_history_rows = [
+        r for r in hist_rows_chrono if r.risk_level in ("SAFE", "INSUFFICIENT_DATA")
+    ]
+    if len(ml_history_rows) < 10:
+        ml_history_rows = hist_rows_chrono
+    ml_history = [
+        {
+            "readings": json.loads(r.readings_json),
+            "health": json.loads(r.health_json),
+        }
+        for r in ml_history_rows
+    ]
+
+    peer_row = (
+        db.query(TelemetryRecord)
+        .filter(
+            TelemetryRecord.org_id == org_id,
+            TelemetryRecord.node_id != node_id,
+            TelemetryRecord.is_simulated == is_simulated,
+        )
+        .order_by(TelemetryRecord.timestamp.desc())
+        .first()
+    )
+    peer_latest = (
+        {
+            "node_id": peer_row.node_id,
+            "risk_level": peer_row.risk_level,
+            "readings": json.loads(peer_row.readings_json),
+        }
+        if peer_row
+        else None
+    )
+
+    calibration = json.loads(node_cfg.calibration_json or "{}") if node_cfg else {}
+    processed_readings, calibration_applied = apply_calibration_offsets(readings, calibration)
+
+    anomaly_score, risk_level, explainability = analyze_telemetry(
+        node_id=node_id,
+        readings=processed_readings,
+        health=health,
+        history_records=ml_history,
+        peer_latest=peer_latest,
+        thresholds=thresholds,
+    )
+    if calibration_applied:
+        explainability["calibration_applied"] = True
+
+    record = TelemetryRecord(
+        org_id=org_id,
+        node_id=node_id,
+        packet_seq=packet_seq,
+        message_id=message_id,
+        gateway_id=gateway_id,
+        timestamp=ts,
+        is_simulated=is_simulated,
+        scenario=scenario,
+        readings_json=json.dumps(processed_readings),
+        health_json=json.dumps(health),
+        anomaly_score=anomaly_score,
+        risk_level=risk_level,
+        explainability_json=json.dumps(explainability),
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+
+    alert = _maybe_create_alert(db, record, explainability)
+    return record, alert
+
+
+def seed_database(
+    db: Session,
+    seed_sim_baseline: bool = True,
+    seed_demo_users: bool = True,
+    bootstrap_admin: tuple[str, str] | None = None,
+) -> None:
+    """Create initial organization, site, node configs, accounts, and optional simulated warmup."""
+    default_org = db.query(Organization).filter(Organization.id == 1).first()
+    if default_org is None:
+        default_org = Organization(
+            id=1,
+            name="CORE CUTTERS Demo Org",
+            slug="core-cutters-demo",
+            plan="professional",
+            max_nodes=25,
+        )
+        db.add(default_org)
+        db.flush()
+
+    default_site = db.query(Site).filter(Site.id == 1).first()
+    if default_site is None:
+        default_site = Site(
+            id=1,
+            org_id=1,
+            name="Mine Alpha — Open Lab",
+            location="Underground Section A & Drift B",
+            description="Primary multi-node instrumentation testbed.",
+        )
+        db.add(default_site)
+        db.flush()
+
+    default_nodes = [
+        {
+            "node_id": "node_1",
+            "name": "Node 1 — Underground Structural & Gas",
+            "location_label": "Tunnel Face Section A",
+            "sensors": DEFAULT_SENSOR_STATUS["node_1"],
+        },
+        {
+            "node_id": "node_2",
+            "name": "Node 2 — Environmental & Gas",
+            "location_label": "Ventilation Drift B",
+            "sensors": DEFAULT_SENSOR_STATUS["node_2"],
+        },
+    ]
+    for n in default_nodes:
+        if db.query(NodeConfig).filter(NodeConfig.node_id == n["node_id"]).first() is None:
+            db.add(
+                NodeConfig(
+                    node_id=n["node_id"],
+                    org_id=1,
+                    site_id=1,
+                    name=n["name"],
+                    location_label=n["location_label"],
+                    sensors_json=json.dumps(n["sensors"]),
+                    thresholds_json=json.dumps(DEFAULT_THRESHOLDS),
+                )
+            )
+
+    default_users = [
+        ("admin", "admin@corecutters.local", "Mine Safety Administrator", "Admin@1234", "admin"),
+        ("operator", "operator@corecutters.local", "Control Room Operator", "Operator@1234", "operator"),
+        ("viewer", "viewer@corecutters.local", "Project Reviewer (Read-Only)", "Viewer@1234", "viewer"),
+    ]
+    if seed_demo_users:
+        for username, email, full_name, password, role in default_users:
+            existing = db.query(User).filter(User.username == username).first()
+            if existing is None:
+                db.add(
+                    User(
+                        org_id=1,
+                        username=username,
+                        email=email,
+                        user_code=generate_8char_code("CC"),
+                        full_name=full_name,
+                        hashed_password=hash_password(password),
+                        role=role,
+                        is_active=True,
+                    )
+                )
+            else:
+                if not existing.email:
+                    existing.email = email
+                if not existing.user_code:
+                    existing.user_code = generate_8char_code("CC")
+    else:
+        disabled_demo_users: set[str] = set()
+        for username, _, _, password, _ in default_users:
+            user = db.query(User).filter(User.username == username).first()
+            if user is not None and verify_password(password, user.hashed_password):
+                user.is_active = False
+                disabled_demo_users.add(username)
+        db.flush()
+
+        active_admin = (
+            db.query(User)
+            .filter(User.role == "admin", User.is_active.is_(True))
+            .first()
+        )
+        if active_admin is None:
+            if bootstrap_admin is None:
+                raise RuntimeError(
+                    "No active administrator exists. Configure BOOTSTRAP_ADMIN_USERNAME "
+                    "and BOOTSTRAP_ADMIN_PASSWORD to initialize production access."
+                )
+            username, password = bootstrap_admin
+            existing = db.query(User).filter(User.username == username).first()
+            if existing is not None and username not in disabled_demo_users:
+                raise RuntimeError(
+                    "BOOTSTRAP_ADMIN_USERNAME is already assigned to a non-active-admin account."
+                )
+            if existing is not None:
+                existing.full_name = "Initial Administrator"
+                existing.hashed_password = hash_password(password)
+                existing.role = "admin"
+                existing.is_active = True
+            else:
+                db.add(
+                    User(
+                        org_id=1,
+                        username=username,
+                        user_code=generate_8char_code("CC"),
+                        full_name="Initial Administrator",
+                        hashed_password=hash_password(password),
+                        role="admin",
+                        is_active=True,
+                    )
+                )
+    db.commit()
+
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        for table_name in ("organizations", "sites"):
+            db.execute(
+                text(
+                    f"SELECT setval(pg_get_serial_sequence('{table_name}', 'id'), "
+                    f"COALESCE((SELECT MAX(id) FROM {table_name}), 1), true)"
+                )
+            )
+        db.commit()
+
+    if seed_sim_baseline and db.query(TelemetryRecord).count() == 0:
+        warmup_sim = TelemetrySimulator(seed=101)
+        base_time = datetime.now(timezone.utc) - timedelta(seconds=45)
+        for i in range(14):
+            tick_ts = base_time + timedelta(seconds=i * 3)
+            for pkt in warmup_sim.generate_pair(dht11_node2_active=False):
+                process_telemetry_packet(
+                    db=db,
+                    node_id=pkt["node_id"],
+                    readings=pkt["readings"],
+                    timestamp=tick_ts,
+                    is_simulated=True,
+                    scenario="normal",
+                    now_override=tick_ts,
+                )
+
+
+async def run_simulator_loop(session_factory) -> None:
+    """Background task generating simulated packets while simulator.running is True."""
+    while True:
+        try:
+            await asyncio.sleep(simulator.interval_seconds)
+            if not simulator.running:
+                continue
+
+            db = session_factory()
+            try:
+                n2_cfg = db.query(NodeConfig).filter(NodeConfig.node_id == "node_2").first()
+                n2_sensors = json.loads(n2_cfg.sensors_json) if n2_cfg else {}
+                dht11_active = n2_sensors.get("dht11") == "ACTIVE"
+
+                packets = simulator.generate_pair(dht11_node2_active=dht11_active)
+                for pkt in packets:
+                    rec, alert = process_telemetry_packet(
+                        db=db,
+                        node_id=pkt["node_id"],
+                        readings=pkt["readings"],
+                        timestamp=pkt["timestamp"],
+                        is_simulated=True,
+                        scenario=pkt["scenario"],
+                    )
+                    await ws_manager.broadcast(
+                        {"type": "telemetry", "data": serialize_telemetry(rec)},
+                        org_id=rec.org_id,
+                    )
+                    if alert is not None:
+                        await ws_manager.broadcast(
+                            {"type": "alert", "data": serialize_alert(alert)},
+                            org_id=rec.org_id,
+                        )
+                        wh_cfg = get_webhook_config(db, org_id=rec.org_id)
+                        await dispatch_webhook(
+                            wh_cfg,
+                            title=alert.title,
+                            message=alert.message,
+                            severity=alert.severity,
+                            node_id=alert.node_id,
+                            is_simulated=alert.is_simulated,
+                            org_id=rec.org_id,
+                            metric_key=_primary_metric_key(json.loads(rec.explainability_json)),
+                        )
+            finally:
+                db.close()
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            await asyncio.sleep(2.0)

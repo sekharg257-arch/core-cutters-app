@@ -1,0 +1,122 @@
+"""Application configuration for CORE CUTTERS."""
+
+from functools import lru_cache
+import re
+import secrets
+from pydantic import AliasChoices, Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Runtime settings loaded from environment variables or .env."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        populate_by_name=True,
+    )
+
+    app_name: str = "CORE CUTTERS Monitoring API"
+    environment: str = Field(
+        default="development",
+        validation_alias=AliasChoices("environment", "ENV", "ENVIRONMENT"),
+    )
+    database_url: str = "sqlite:///./core_cutters.db"
+
+    # Security keys: generated dynamically if omitted in development.
+    jwt_secret_key: str = ""
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 480
+    ws_ticket_ttl_seconds: int = 30
+    device_api_key: str = ""
+    bootstrap_admin_username: str = ""
+    bootstrap_admin_password: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "bootstrap_admin_password",
+            "BOOTSTRAP_ADMIN_PASSWORD",
+            "ADMIN_INITIAL_PASSWORD",
+        ),
+    )
+
+    # Comma-separated CORS origins
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000"
+
+    # Optional environment-level webhook & alert tuning
+    alert_webhook_url: str = ""
+    alert_webhook_format: str = "ntfy"
+    alert_webhook_min_severity: str = "WARNING"
+    alert_cooldown_seconds: int = 60
+    alert_hysteresis_frames: int = 2
+
+    # Simulator defaults: false in production, true in local dev unless explicitly overridden
+    sim_enabled_on_start: bool | None = None
+    sim_interval_seconds: float = 2.5
+
+    @model_validator(mode="after")
+    def _apply_environment_defaults(self) -> "Settings":
+        if self.sim_enabled_on_start is None:
+            self.sim_enabled_on_start = self.environment.lower() != "production"
+        if self.bootstrap_admin_password and not self.bootstrap_admin_username:
+            self.bootstrap_admin_username = "admin"
+        return self
+
+    def validate_runtime_configuration(self) -> None:
+        if self.environment.lower() != "production":
+            return
+        if len(self.jwt_secret_key) < 32:
+            raise RuntimeError("JWT_SECRET_KEY must contain at least 32 characters in production.")
+        if len(self.device_api_key) < 32 or self.device_api_key == "core-cutters-dev-device-key":
+            raise RuntimeError("Set a unique DEVICE_API_KEY of at least 32 characters in production.")
+        if self.sim_enabled_on_start:
+            raise RuntimeError("SIM_ENABLED_ON_START must be false in production.")
+        if bool(self.bootstrap_admin_username) != bool(self.bootstrap_admin_password):
+            raise RuntimeError("Set both bootstrap admin credentials or leave both empty.")
+        if self.bootstrap_admin_username:
+            if not re.fullmatch(r"[a-zA-Z0-9_.-]{3,64}", self.bootstrap_admin_username):
+                raise RuntimeError("BOOTSTRAP_ADMIN_USERNAME must be 3-64 letters, digits, dots, dashes, or underscores.")
+            if len(self.bootstrap_admin_password) < 12:
+                raise RuntimeError("BOOTSTRAP_ADMIN_PASSWORD must contain at least 12 characters.")
+            if len(self.bootstrap_admin_password.encode("utf-8")) > 72:
+                raise RuntimeError("BOOTSTRAP_ADMIN_PASSWORD cannot exceed 72 UTF-8 bytes.")
+
+    def bootstrap_admin_credentials(self) -> tuple[str, str] | None:
+        if not self.bootstrap_admin_username or not self.bootstrap_admin_password:
+            return None
+        return self.bootstrap_admin_username, self.bootstrap_admin_password
+
+    def resolved_jwt_secret(self) -> str:
+        if self.jwt_secret_key:
+            return self.jwt_secret_key
+        if self.environment.lower() == "production":
+            raise RuntimeError("JWT_SECRET_KEY must be configured in production.")
+        return _DEV_EPHEMERAL_SECRET
+
+    def resolved_device_key(self) -> str:
+        if self.device_api_key:
+            return self.device_api_key
+        if self.environment.lower() == "production":
+            raise RuntimeError("DEVICE_API_KEY must be configured in production.")
+        return "core-cutters-dev-device-key"
+
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    def resolved_database_url(self) -> str:
+        url = (self.database_url or "").strip()
+        if not url:
+            return "sqlite:///./core_cutters.db"
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg://" + url[len("postgres://") :]
+        if url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + url[len("postgresql://") :]
+        return url
+
+
+_DEV_EPHEMERAL_SECRET = secrets.token_urlsafe(32)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

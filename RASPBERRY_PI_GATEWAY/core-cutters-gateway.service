@@ -1,0 +1,22 @@
+[Unit]
+Description=CORE CUTTERS MQTT Store-and-Forward Gateway
+Wants=network-online.target
+After=network-online.target mosquitto.service
+
+[Service]
+Type=simple
+User=corecutters
+Group=corecutters
+WorkingDirectory=/opt/core-cutters-gateway
+EnvironmentFile=/etc/core-cutters-gateway.env
+ExecStart=/opt/core-cutters-gateway/.venv/bin/python /opt/core-cutters-gateway/gateway_service.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/core-cutters-gateway
+
+[Install]
+WantedBy=multi-user.target

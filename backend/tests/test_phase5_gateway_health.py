@@ -1,0 +1,167 @@
+"""Phase 5 tests: /health DB check, ADMIN_INITIAL_PASSWORD, RPi5 gateway X-Device-Key & CI hygiene."""
+
+import importlib.util
+import json
+from pathlib import Path
+import sys
+
+import httpx
+import yaml
+
+from app.config import Settings
+from app.models import User
+from app.pipeline import seed_database
+from app.security import verify_password
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+
+APP_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _load_module(name: str, file_path: Path):
+    spec = importlib.util.spec_from_file_location(name, file_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_root_health_returns_db_status(client):
+    resp = client.get("/health")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["database"] == "connected"
+
+
+def test_admin_initial_password_env_used_in_production(tmp_path, monkeypatch):
+    monkeypatch.setenv("ADMIN_INITIAL_PASSWORD", "Prod-Initial-Pass-2026!")
+    settings = Settings(
+        environment="production",
+        jwt_secret_key="j" * 32,
+        device_api_key="d" * 32,
+        sim_enabled_on_start=False,
+    )
+    settings.validate_runtime_configuration()
+    assert settings.bootstrap_admin_credentials() == ("admin", "Prod-Initial-Pass-2026!")
+
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'prod_init.db'}",
+        connect_args={"check_same_thread": False},
+        future=True,
+    )
+    from app.database import Base
+
+    Base.metadata.create_all(bind=engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, future=True)
+    db = session_factory()
+    try:
+        seed_database(
+            db,
+            seed_sim_baseline=False,
+            seed_demo_users=False,
+            bootstrap_admin=settings.bootstrap_admin_credentials(),
+        )
+        admin_user = db.query(User).filter(User.username == "admin").first()
+        assert admin_user is not None and admin_user.is_active is True
+        assert verify_password("Prod-Initial-Pass-2026!", admin_user.hashed_password)
+        assert not verify_password("Admin@1234", admin_user.hashed_password)
+    finally:
+        db.close()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_rpi5_serial_bridge_uses_x_device_key_and_retains_401_403(tmp_path):
+    bridge = _load_module("rpi5_serial_bridge", APP_ROOT / "gateway" / "rpi5_serial_bridge.py")
+    con = bridge._init_buffer_db(str(tmp_path / "buf.db"))
+
+    attempts = {"count": 0, "headers": []}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        attempts["count"] += 1
+        attempts["headers"].append(dict(request.headers))
+        if attempts["count"] == 1:
+            return httpx.Response(401, json={"detail": "Invalid key"})
+        if attempts["count"] == 2:
+            return httpx.Response(403, json={"detail": "Wrong site"})
+        return httpx.Response(201, json={"status": "ok"})
+
+    transport = httpx.MockTransport(handler)
+    pkt = {"node_id": "node_1", "packet_seq": 1, "readings": {"mq4_adc": 610}}
+
+    with httpx.Client(transport=transport) as http_client:
+        # 401 retains packet in SQLite buffer and sends X-Device-Key
+        status1 = bridge.send_or_buffer_packet(
+            con, http_client, "https://example.invalid/api/v1/telemetry/ingest", "cc_dev_testkey", pkt
+        )
+        assert status1 == 401
+        assert attempts["headers"][0]["x-device-key"] == "cc_dev_testkey"
+        assert con.execute("SELECT COUNT(*) FROM pending_packets").fetchone()[0] == 1
+
+        # 403 during drain keeps packet in SQLite buffer
+        bridge._drain_buffer(
+            con, http_client, "https://example.invalid/api/v1/telemetry/ingest", "cc_dev_testkey"
+        )
+        assert con.execute("SELECT COUNT(*) FROM pending_packets").fetchone()[0] == 1
+
+        # 201 on next drain clears packet from SQLite buffer
+        bridge._drain_buffer(
+            con, http_client, "https://example.invalid/api/v1/telemetry/ingest", "cc_dev_testkey"
+        )
+        assert con.execute("SELECT COUNT(*) FROM pending_packets").fetchone()[0] == 0
+    con.close()
+
+
+def test_gateway_service_loads_core_cutters_env_and_handles_401_403(tmp_path, monkeypatch):
+    gw = _load_module("gateway_service", APP_ROOT / "RASPBERRY_PI_GATEWAY" / "gateway_service.py")
+    monkeypatch.setenv("ORGANISATION_ID", "1")
+    monkeypatch.setenv("SITE_ID", "1")
+    monkeypatch.setenv("GATEWAY_ID", "gw-pi5")
+    monkeypatch.setenv("MQTT_HOST", "localhost")
+    monkeypatch.setenv("MQTT_USERNAME", "node")
+    monkeypatch.setenv("MQTT_PASSWORD", "secret")
+    monkeypatch.setenv("MQTT_CA_FILE", "ca.pem")
+    monkeypatch.setenv("CORE_CUTTERS_API_URL", "https://core-cutters-monitor.onrender.com/")
+    monkeypatch.setenv("CORE_CUTTERS_DEVICE_KEY", "cc_dev_scoped_gateway_key")
+
+    cfg = gw.GatewayConfig.from_env()
+    assert cfg.cloud_url == "https://core-cutters-monitor.onrender.com"
+    assert cfg.device_key == "cc_dev_scoped_gateway_key"
+
+    outbox = gw.SQLiteOutbox(str(tmp_path / "outbox.sqlite3"))
+    outbox.enqueue(
+        {
+            "message_id": "msg-00000001",
+            "node_id": "node_1",
+            "packet_seq": 1,
+            "timestamp": "2026-12-03T10:00:00+00:00",
+            "firmware_version": "1.0.0",
+            "readings": {"mq4_adc": 600},
+        }
+    )
+    assert gw.sync_once(outbox, lambda _batch: (401, {})) == 0
+    assert outbox.count() == 1
+    assert gw.sync_once(outbox, lambda _batch: (403, {})) == 0
+    assert outbox.count() == 1
+    assert gw.sync_once(outbox, lambda _batch: (200, {"accepted": 1, "duplicates": 0})) == 1
+    assert outbox.count() == 0
+    outbox.close()
+
+
+def test_gitignore_ci_and_render_health_config():
+    gitignore = (APP_ROOT / ".gitignore").read_text(encoding="utf-8")
+    for pattern in (".env", ".venv/", "node_modules/", "frontend/dist/", "*.db", "*.sqlite*", "__pycache__/"):
+        assert pattern in gitignore
+
+    ci_cfg = yaml.safe_load((APP_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    assert "backend-tests" in ci_cfg["jobs"]
+    assert "frontend-build" in ci_cfg["jobs"]
+
+    render_cfg = yaml.safe_load((APP_ROOT / "render.yaml").read_text(encoding="utf-8"))
+    svc = render_cfg["services"][0]
+    assert svc["healthCheckPath"] == "/health"
+    env_keys = {e["key"] for e in svc["envVars"]}
+    assert "ADMIN_INITIAL_PASSWORD" in env_keys

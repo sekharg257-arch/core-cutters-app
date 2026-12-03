@@ -1,0 +1,229 @@
+export type RoleType = "admin" | "operator" | "viewer";
+export type RiskLevel = "SAFE" | "WARNING" | "CRITICAL" | "INSUFFICIENT_DATA";
+export type SensorHealthStatus =
+  | "GOOD"
+  | "DEGRADED"
+  | "SENSOR_OFFLINE"
+  | "STALE"
+  | "FAULT"
+  | "OFFLINE"
+  | "NOT_INSTALLED"
+  | "NOT_CALIBRATED";
+export type ScenarioType =
+  | "normal"
+  | "gas_spike"
+  | "structural_vibration"
+  | "sensor_fault"
+  | "critical_combined";
+
+export interface User {
+  id: number;
+  org_id: number;
+  username: string;
+  email: string | null;
+  user_code: string | null;
+  full_name: string;
+  role: RoleType;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface Organization {
+  id: number;
+  name: string;
+  slug: string;
+  plan: "starter" | "professional" | "enterprise";
+  max_nodes: number;
+  created_at: string;
+}
+
+export interface SiteItem {
+  id: number;
+  org_id: number;
+  name: string;
+  location: string;
+  description: string;
+  created_at: string;
+}
+
+export interface GeneratedCredentials {
+  user: User;
+  generated_user_id: string;
+  generated_password: string;
+}
+
+export interface SensorHealthEntry {
+  status: SensorHealthStatus;
+  reasons: string[];
+}
+
+export interface ContributorItem {
+  feature: string;
+  label: string;
+  domain: "gas" | "structural" | "environment";
+  value: number;
+  baseline_median: number;
+  z_score: number | null;
+  abs_z: number;
+  summary: string;
+}
+
+export type WsConnectionState = "LIVE_WS" | "RECONNECTING" | "POLLING_FALLBACK";
+
+export interface ExplainabilityData {
+  model: string;
+  model_name?: string;
+  model_version?: string;
+  confidence?: number;
+  calibration_applied?: boolean;
+  downsampled_bucket?: string;
+  sample_count?: number;
+  summary: string;
+  top_contributors: ContributorItem[];
+  domain_scores: Record<string, number>;
+  domain_risk_index?: Record<string, number>;
+  detector_breakdown?: {
+    isolation_forest: number;
+    pca_residual: number;
+    temporal_roc: number;
+  };
+  temporal_alerts?: string[];
+  cross_node: {
+    correlated: boolean;
+    summary: string;
+  };
+  fault_sensors: string[];
+  offline_sensors: string[];
+  baseline_samples?: number;
+  disclaimer: string;
+}
+
+export interface AuditLogItem {
+  id: number;
+  org_id: number;
+  timestamp: string;
+  actor_username: string;
+  actor_role: string;
+  action: string;
+  target: string;
+  details: string;
+}
+
+export interface TelemetryPacket {
+  id: number;
+  org_id: number;
+  node_id: string;
+  packet_seq?: number | null;
+  message_id?: string | null;
+  gateway_id?: string | null;
+  timestamp: string;
+  is_simulated: boolean;
+  scenario: string | null;
+  readings: Record<string, number | boolean | null>;
+  health: {
+    sensors: Record<string, SensorHealthEntry>;
+    summary: {
+      total: number;
+      counts: Record<string, number>;
+      is_stale: boolean;
+      age_seconds: number;
+    };
+  };
+  anomaly_score: number | null;
+  risk_level: RiskLevel;
+  explainability: ExplainabilityData;
+}
+
+export interface AlertItem {
+  id: number;
+  org_id: number;
+  node_id: string;
+  timestamp: string;
+  severity: "WARNING" | "CRITICAL" | "SENSOR_OFFLINE";
+  title: string;
+  message: string;
+  explainability: ExplainabilityData;
+  is_simulated: boolean;
+  status: "OPEN" | "ACKNOWLEDGED" | "RESOLVED";
+  acknowledged_by: string | null;
+  acknowledged_at: string | null;
+  resolution_note: string | null;
+}
+
+export interface NodeConfigItem {
+  node_id: string;
+  org_id: number;
+  site_id: number;
+  name: string;
+  location_label: string;
+  sensors: Record<string, "ACTIVE" | "SENSOR_OFFLINE" | "NOT_INSTALLED" | "NOT_CALIBRATED">;
+  thresholds: Record<string, number>;
+  calibration?: Record<string, number | string>;
+  firmware_version: string;
+  last_seen_at: string | null;
+  updated_at: string;
+}
+
+export interface DeviceApiKeyItem {
+  id: number;
+  org_id: number;
+  site_id: number;
+  name: string;
+  key_prefix: string;
+  is_active: boolean;
+  created_by: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface DeviceApiKeyCreatedItem extends DeviceApiKeyItem {
+  api_key: string;
+  warning: string;
+}
+
+export interface DeviceStatusItem {
+  node_id: string;
+  gateway_id: string;
+  site_id: number;
+  status: "ONLINE" | "OFFLINE" | "NOT_SEEN";
+  gateway_status: "ONLINE" | "OFFLINE" | "NOT_SEEN";
+  last_seen_at: string | null;
+  last_heartbeat_at: string | null;
+  last_message_id: string | null;
+}
+
+export interface GatewayItem {
+  gateway_id: string;
+  site_id: number;
+  active: boolean;
+  last_seen_at: string | null;
+  status: "ONLINE" | "OFFLINE" | "NOT_SEEN";
+  health_status: "ONLINE" | "DEGRADED";
+}
+
+export interface FleetKpis {
+  total_sites: number;
+  total_nodes: number;
+  reporting_nodes: number;
+  open_alerts: number;
+  total_packets: number;
+  live_packets: number;
+  sim_packets: number;
+  peak_anomaly_score: number;
+}
+
+export interface WebhookConfig {
+  enabled: boolean;
+  url: string;
+  format: "ntfy" | "slack" | "discord" | "json";
+  min_severity: "WARNING" | "CRITICAL";
+}
+
+export interface SimulatorStatus {
+  running: boolean;
+  scenario: ScenarioType;
+  interval_seconds: number;
+  ticks_generated: number;
+  scenarios: Record<string, string>;
+}

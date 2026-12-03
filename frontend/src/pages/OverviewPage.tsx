@@ -1,0 +1,185 @@
+import { Pause, Play, Zap } from "lucide-react";
+import { AiAdvisorCard } from "../components/AiAdvisorCard";
+import { ExplainabilityPanel } from "../components/ExplainabilityPanel";
+import { DeviceManagementPanel } from "../components/DeviceManagementPanel";
+import { MineMapPanel } from "../components/MineMapPanel";
+import { NodeCard } from "../components/NodeCard";
+import { TelemetryCharts } from "../components/TelemetryCharts";
+import { useAuth } from "../context/AuthContext";
+import type {
+  FleetKpis,
+  NodeConfigItem,
+  ScenarioType,
+  SimulatorStatus,
+  TelemetryPacket,
+} from "../types";
+
+interface OverviewPageProps {
+  nodes: NodeConfigItem[];
+  latestByNode: Record<string, TelemetryPacket | null>;
+  kpis: FleetKpis | null;
+  history: TelemetryPacket[];
+  simStatus: SimulatorStatus | null;
+  onSimControl: (running: boolean, scenario: ScenarioType, interval: number) => Promise<void>;
+  onSimPulse: () => Promise<void>;
+}
+
+export function OverviewPage({
+  nodes,
+  latestByNode,
+  kpis,
+  history,
+  simStatus,
+  onSimControl,
+  onSimPulse,
+}: OverviewPageProps) {
+  const { user } = useAuth();
+  const canControl = user?.role === "admin" || user?.role === "operator";
+  const node1 = latestByNode["node_1"] ?? null;
+  const node2 = latestByNode["node_2"] ?? null;
+
+  return (
+    <div className="space-y-6">
+      {kpis && (
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+            <div className="text-xs text-slate-500">Registered Sites</div>
+            <div className="text-2xl font-bold font-mono mt-1">{kpis.total_sites}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">Organization Scope</div>
+          </div>
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+            <div className="text-xs text-slate-500">Provisioned Fleet</div>
+            <div className="text-2xl font-bold font-mono mt-1">
+              {kpis.reporting_nodes} / {kpis.total_nodes}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">Active Reporting Nodes</div>
+          </div>
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+            <div className="text-xs text-slate-500">Peak Anomaly Index</div>
+            <div
+              className={`text-2xl font-bold font-mono mt-1 ${
+                kpis.peak_anomaly_score >= 80
+                  ? "text-rose-500"
+                  : kpis.peak_anomaly_score >= 60
+                  ? "text-amber-500"
+                  : "text-emerald-500"
+              }`}
+            >
+              {kpis.peak_anomaly_score.toFixed(1)}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">Scale 0–100 (Ensemble)</div>
+          </div>
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+            <div className="text-xs text-slate-500">Open Alerts</div>
+            <div className="text-2xl font-bold font-mono mt-1 text-rose-500">
+              {kpis.open_alerts}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">Unacknowledged Warnings</div>
+          </div>
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+            <div className="text-xs text-slate-500">Telemetry Packets</div>
+            <div className="text-2xl font-bold font-mono mt-1">{kpis.total_packets}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              Live: {kpis.live_packets} • Sim: {kpis.sim_packets}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {simStatus && canControl && (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="text-sm font-bold">Simulation Scenario Controller</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              {simStatus.scenarios[simStatus.scenario] ?? simStatus.scenario}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              disabled={!canControl}
+              value={simStatus.scenario}
+              onChange={(e) =>
+                onSimControl(
+                  simStatus.running,
+                  e.target.value as ScenarioType,
+                  simStatus.interval_seconds
+                )
+              }
+              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-medium disabled:opacity-60"
+            >
+              <option value="normal">Normal Baseline</option>
+              <option value="gas_spike">Simulated Gas Spike (Cross-Node)</option>
+              <option value="structural_vibration">Simulated Structural Vibration & Tilt</option>
+              <option value="sensor_fault">Simulated Sensor Fault (4095 / Invalid)</option>
+              <option value="critical_combined">Simulated Critical Combined</option>
+            </select>
+
+            {canControl && (
+              <>
+                <button
+                  onClick={() =>
+                    onSimControl(
+                      !simStatus.running,
+                      simStatus.scenario,
+                      simStatus.interval_seconds
+                    )
+                  }
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white ${
+                    simStatus.running
+                      ? "bg-amber-600 hover:bg-amber-500"
+                      : "bg-emerald-600 hover:bg-emerald-500"
+                  }`}
+                >
+                  {simStatus.running ? (
+                    <>
+                      <Pause className="w-3.5 h-3.5" /> Pause Stream
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3.5 h-3.5" /> Resume Stream
+                    </>
+                  )}
+                </button>
+
+                <button
+                  onClick={onSimPulse}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <Zap className="w-3.5 h-3.5 text-indigo-500" />
+                  Single Pulse
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {simStatus && !canControl && (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong>Viewer Read-Only Stream:</strong> Active Scenario ={" "}
+            <code className="font-mono text-indigo-500">{simStatus.scenario}</code>
+          </span>
+          <span>Ask an Operator or Admin to switch simulation scenarios or acknowledge alerts.</span>
+        </div>
+      )}
+
+      <MineMapPanel node1={node1} node2={node2} />
+
+      <DeviceManagementPanel />
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        {nodes.map((cfg) => (
+          <NodeCard key={cfg.node_id} config={cfg} packet={latestByNode[cfg.node_id] ?? null} />
+        ))}
+      </div>
+
+      <ExplainabilityPanel node1={node1} node2={node2} />
+
+      <AiAdvisorCard />
+
+      <TelemetryCharts history={history} />
+    </div>
+  );
+}

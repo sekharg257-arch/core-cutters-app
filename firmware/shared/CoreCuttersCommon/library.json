@@ -1,0 +1,10 @@
+{
+  "name": "CoreCuttersCommon",
+  "version": "0.1.0",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "dependencies": {
+    "256dpi/MQTT": "^2.5.2",
+    "bblanchon/ArduinoJson": "^7.2.0"
+  }
+}

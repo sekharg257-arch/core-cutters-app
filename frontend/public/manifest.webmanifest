@@ -1,0 +1,17 @@
+{
+  "name": "CORE CUTTERS Mine Monitor",
+  "short_name": "CORE CUTTERS",
+  "description": "AI-enabled multi-node mine safety & anomaly monitoring dashboard",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

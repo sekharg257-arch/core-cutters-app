@@ -1,0 +1,37 @@
+databases:
+  - name: core-cutters-db
+    databaseName: core_cutters
+    user: core_cutters
+    plan: basic-256mb
+
+services:
+  - type: web
+    name: core-cutters-monitor
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: ENV
+        value: production
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: core-cutters-db
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: DEVICE_API_KEY
+        generateValue: true
+      - key: SIM_ENABLED_ON_START
+        value: "false"
+      - key: ALERT_COOLDOWN_SECONDS
+        value: "60"
+      - key: ALERT_HYSTERESIS_FRAMES
+        value: "2"
+      - key: CORS_ORIGINS
+        value: https://core-cutters-monitor.onrender.com
+      - key: BOOTSTRAP_ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_INITIAL_PASSWORD
+        sync: false

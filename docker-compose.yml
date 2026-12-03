@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: core_cutters
+      POSTGRES_USER: core_cutters
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-core_cutters_dev}
+    volumes:
+      - core_cutters_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U core_cutters -d core_cutters"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  core-cutters:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - ENV=${ENV:-development}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg://core_cutters:core_cutters_dev@postgres:5432/core_cutters}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-}
+      - DEVICE_API_KEY=${DEVICE_API_KEY:-}
+      - BOOTSTRAP_ADMIN_USERNAME=${BOOTSTRAP_ADMIN_USERNAME:-}
+      - BOOTSTRAP_ADMIN_PASSWORD=${BOOTSTRAP_ADMIN_PASSWORD:-}
+      - SIM_ENABLED_ON_START=${SIM_ENABLED_ON_START:-true}
+      - ALERT_COOLDOWN_SECONDS=${ALERT_COOLDOWN_SECONDS:-60}
+      - ALERT_HYSTERESIS_FRAMES=${ALERT_HYSTERESIS_FRAMES:-2}
+    volumes:
+      - core_cutters_data:/data
+
+volumes:
+  core_cutters_data:
+  core_cutters_pgdata:
