@@ -14,7 +14,9 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 os.environ["SIM_ENABLED_ON_START"] = "false"
+os.environ["GEMINI_API_KEY"] = ""
 
+from app.ai_advisor import reset_ai_cache  # noqa: E402
 from app.database import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.notifier import reset_webhook_cooldowns  # noqa: E402
@@ -55,6 +57,7 @@ def client(tmp_path, monkeypatch):
     login_rate_limiter.reset()
     ingest_rate_limiter.reset()
     reset_webhook_cooldowns()
+    reset_ai_cache()
     simulator.__init__(seed=42)
 
     with TestClient(app) as tc:

@@ -6,13 +6,15 @@ import hmac
 import json
 import secrets
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import (
     DeviceApiKey,
+    DeviceCommand,
     DeviceRegistration,
     GatewayRegistration,
     NodeConfig,
@@ -39,7 +41,13 @@ from ..schemas import (
     NodeCalibrationRequest,
     NodeConfigOut,
 )
-from ..security import get_current_user, hash_api_key, require_roles
+from ..security import (
+    DeviceKeyContext,
+    get_current_user,
+    hash_api_key,
+    require_roles,
+    verify_device_key,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["Hardware devices"])
 
@@ -636,3 +644,151 @@ def reset_node_calibration(
         org_id=current_user.org_id,
     )
     return serialize_node_config(node)
+
+
+ALLOWED_DOWNLINK_COMMANDS = {
+    "EXHAUST_FAN_ON",
+    "EXHAUST_FAN_OFF",
+    "EVAC_STROBE_ON",
+    "EVAC_STROBE_OFF",
+    "POWER_CUTOFF_RELAY",
+    "BUZZER_TEST",
+}
+
+
+class DownlinkCommandRequest(BaseModel):
+    command: str = Field(min_length=3, max_length=64)
+    params: dict = Field(default_factory=dict)
+
+
+class DownlinkCommandAckRequest(BaseModel):
+    status: str = Field(default="ACKED", max_length=24)
+
+
+def _serialize_command(row: DeviceCommand) -> dict:
+    return {
+        "id": row.id,
+        "org_id": row.org_id,
+        "site_id": row.site_id,
+        "node_id": row.node_id,
+        "command": row.command,
+        "params": json.loads(row.params_json or "{}"),
+        "status": row.status,
+        "issued_by": row.issued_by,
+        "acked_by_key_id": row.acked_by_key_id,
+        "acked_at": row.acked_at.isoformat() if row.acked_at else None,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
+@router.post("/devices/nodes/{node_id}/command", status_code=status.HTTP_201_CREATED)
+def issue_downlink_command(
+    node_id: str,
+    payload: DownlinkCommandRequest,
+    current_user: User = Depends(require_roles("admin", "operator")),
+    db: Session = Depends(get_db),
+):
+    """Queue a safety relay/actuation command for the Raspberry Pi 5 gateway to poll and execute."""
+    cmd_name = payload.command.strip().upper()
+    if cmd_name not in ALLOWED_DOWNLINK_COMMANDS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported command '{cmd_name}'. Allowed: {sorted(ALLOWED_DOWNLINK_COMMANDS)}",
+        )
+
+    node = (
+        db.query(NodeConfig)
+        .filter(NodeConfig.node_id == node_id, NodeConfig.org_id == current_user.org_id)
+        .first()
+    )
+    if node is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Node not found.")
+
+    cmd = DeviceCommand(
+        org_id=current_user.org_id,
+        site_id=node.site_id,
+        node_id=node_id,
+        command=cmd_name,
+        params_json=json.dumps(payload.params or {}),
+        status="PENDING",
+        issued_by=current_user.username,
+    )
+    db.add(cmd)
+    db.commit()
+    db.refresh(cmd)
+
+    record_audit(
+        db,
+        actor_username=current_user.username,
+        actor_role=current_user.role,
+        action="DOWNLINK_COMMAND_ISSUED",
+        target=node_id,
+        details=f"Queued actuation command #{cmd.id}: {cmd_name}",
+        org_id=current_user.org_id,
+    )
+    return _serialize_command(cmd)
+
+
+@router.get("/devices/commands")
+def list_downlink_commands(
+    limit: int = Query(default=25, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """List recent downlink actuation commands for this organization."""
+    rows = (
+        db.query(DeviceCommand)
+        .filter(DeviceCommand.org_id == current_user.org_id)
+        .order_by(DeviceCommand.id.desc())
+        .limit(limit)
+        .all()
+    )
+    return [_serialize_command(r) for r in rows]
+
+
+@router.get("/devices/commands/pending")
+def poll_pending_commands(
+    device_ctx: DeviceKeyContext = Depends(verify_device_key),
+    db: Session = Depends(get_db),
+):
+    """Gateway poll endpoint authenticated via X-Device-Key returning PENDING commands."""
+    q = db.query(DeviceCommand).filter(DeviceCommand.status == "PENDING")
+    if device_ctx.org_id is not None:
+        q = q.filter(DeviceCommand.org_id == device_ctx.org_id)
+    if device_ctx.site_id:
+        q = q.filter(DeviceCommand.site_id == device_ctx.site_id)
+    rows = q.order_by(DeviceCommand.id.asc()).limit(50).all()
+    return [_serialize_command(r) for r in rows]
+
+
+@router.post("/devices/commands/{cmd_id}/ack")
+def ack_downlink_command(
+    cmd_id: int,
+    payload: DownlinkCommandAckRequest | None = None,
+    device_ctx: DeviceKeyContext = Depends(verify_device_key),
+    db: Session = Depends(get_db),
+):
+    """Gateway acknowledgment endpoint after local relay execution."""
+    q = db.query(DeviceCommand).filter(DeviceCommand.id == cmd_id)
+    if device_ctx.org_id is not None:
+        q = q.filter(DeviceCommand.org_id == device_ctx.org_id)
+    cmd = q.first()
+    if cmd is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Command not found.")
+
+    cmd.status = (payload.status if payload else "ACKED").upper()[:24]
+    cmd.acked_at = datetime.now(timezone.utc)
+    cmd.acked_by_key_id = device_ctx.key_id
+    db.commit()
+    db.refresh(cmd)
+
+    record_audit(
+        db,
+        actor_username=f"gateway_key#{device_ctx.key_id or 0}",
+        actor_role="gateway",
+        action="DOWNLINK_COMMAND_ACKED",
+        target=cmd.node_id,
+        details=f"Command #{cmd.id} ({cmd.command}) acknowledged as {cmd.status}",
+        org_id=cmd.org_id,
+    )
+    return _serialize_command(cmd)

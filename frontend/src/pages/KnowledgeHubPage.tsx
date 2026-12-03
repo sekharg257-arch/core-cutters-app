@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { BookOpen, ExternalLink, Search } from "lucide-react";
+import { BookOpen, ExternalLink, MessageSquare, Search } from "lucide-react";
 import { api } from "../api/client";
 
 export function KnowledgeHubPage() {
@@ -19,6 +19,24 @@ export function KnowledgeHubPage() {
     disclaimer: string;
   } | null>(null);
   const [searching, setSearching] = useState(false);
+  const [sopQuery, setSopQuery] = useState("What is the CMR 2017 CH4 methane withdrawal threshold?");
+  const [sopReply, setSopReply] = useState<{
+    answer: string;
+    citations: { id: string; source: string; title: string; content: string }[];
+    provider: string;
+  } | null>(null);
+  const [sopLoading, setSopLoading] = useState(false);
+
+  const handleSopAsk = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sopQuery.trim()) return;
+    setSopLoading(true);
+    try {
+      setSopReply(await api.chatWithCopilot(sopQuery.trim(), "node_1"));
+    } finally {
+      setSopLoading(false);
+    }
+  };
 
   useEffect(() => {
     api
@@ -92,6 +110,42 @@ export function KnowledgeHubPage() {
                 </a>
               )}
             </div>
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm space-y-3">
+        <div className="flex items-center gap-2">
+          <MessageSquare className="w-5 h-5 text-emerald-500" />
+          <div>
+            <h3 className="text-sm font-bold">CMR 2017 / DGMS Safety Copilot (Local RAG)</h3>
+            <p className="text-xs text-slate-500">
+              Query statutory coal mine regulations, gas TLVs, strata control rules & live telemetry status
+            </p>
+          </div>
+        </div>
+        <form onSubmit={handleSopAsk} className="flex flex-wrap gap-2">
+          <input
+            value={sopQuery}
+            onChange={(e) => setSopQuery(e.target.value)}
+            className="flex-1 min-w-[240px] px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+          />
+          <button
+            type="submit"
+            disabled={sopLoading}
+            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+          >
+            {sopLoading ? "Querying SOPs..." : "Query Safety SOPs"}
+          </button>
+        </form>
+        {sopReply && (
+          <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 space-y-2 text-xs">
+            <p className="text-slate-700 dark:text-slate-200 leading-relaxed">{sopReply.answer}</p>
+            {sopReply.citations.map((c) => (
+              <div key={c.id} className="text-[11px] text-slate-500">
+                <strong className="text-indigo-500">{c.id}</strong> ({c.source}): {c.content}
+              </div>
+            ))}
           </div>
         )}
       </div>

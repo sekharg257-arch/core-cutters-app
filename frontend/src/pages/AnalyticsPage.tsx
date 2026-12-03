@@ -107,6 +107,13 @@ export function AnalyticsPage({ history }: { history: TelemetryPacket[] }) {
             <Download className="w-3.5 h-3.5" />
             Export CSV
           </button>
+          <button
+            onClick={() => api.downloadShiftReportPdf()}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold"
+          >
+            <Download className="w-3.5 h-3.5 text-rose-500" />
+            PDF Shift Report
+          </button>
         </div>
       </div>
 

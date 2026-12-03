@@ -86,6 +86,32 @@ function playCriticalChime(ctxRef: React.MutableRefObject<AudioContext | null>):
   }
 }
 
+type VoiceLang = "en-IN" | "hi-IN" | "te-IN" | "ta-IN";
+
+const VOICE_CRITICAL_TEMPLATES: Record<VoiceLang, (nodes: string[]) => string> = {
+  "en-IN": (nodes) =>
+    `Critical mine hazard alert on ${nodes.join(", ") || "underground face"}. Follow green evacuation path to surface portal.`,
+  "hi-IN": (nodes) =>
+    `चेतावनी: ${nodes.join(", ") || "खदान क्षेत्र"} में गंभीर खतरा। कृपया सुरक्षित हरे मार्ग से बाहर निकलें।`,
+  "te-IN": (nodes) =>
+    `హెచ్చరిక: ${nodes.join(", ") || "గని ప్రాంతంలో"} అత్యవసర ప్రమాదం. ఆకుపచ్చ సురక్షిత మార్గం ద్వారా బయటకు వెళ్లండి.`,
+  "ta-IN": (nodes) =>
+    `எச்சரிக்கை: ${nodes.join(", ") || "சுரங்கப் பகுதியில்"} அவசர ஆபத்து. பச்சை வெளியேறும் பாதை வழியாக வெளியேறவும்.`,
+};
+
+function speakVoiceAlert(text: string, lang: VoiceLang): void {
+  try {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utt = new SpeechSynthesisUtterance(text);
+    utt.lang = lang;
+    utt.rate = 0.98;
+    window.speechSynthesis.speak(utt);
+  } catch {
+    // Web Speech API unavailable
+  }
+}
+
 const ROLE_SUMMARY: Record<RoleType, { title: string; badge: string; desc: string }> = {
   viewer: {
     title: "Viewer Workspace (3 Links)",
@@ -120,6 +146,7 @@ export function Layout({
   const { dark, toggleTheme } = useTheme();
   const role: RoleType = user?.role ?? "viewer";
   const [alarmMuted, setAlarmMuted] = useState(false);
+  const [voiceLang, setVoiceLang] = useState<VoiceLang>("en-IN");
   const [acknowledging, setAcknowledging] = useState(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
 
@@ -130,8 +157,10 @@ export function Layout({
   useEffect(() => {
     if (hasCritical) {
       setAlarmMuted(false);
+      const nodes = criticalNodes.length > 0 ? criticalNodes : openCriticalAlerts.map((a) => a.node_id);
+      speakVoiceAlert(VOICE_CRITICAL_TEMPLATES[voiceLang](nodes), voiceLang);
     }
-  }, [criticalSignature, hasCritical]);
+  }, [criticalSignature, hasCritical, voiceLang]);
 
   useEffect(() => {
     if (!hasCritical || alarmMuted) return;
@@ -231,6 +260,19 @@ export function Layout({
               <span className={`w-2 h-2 rounded-full ${wsBadge.dot}`} />
               {wsBadge.label}
             </span>
+
+            <select
+              aria-label="Voice alert language"
+              title="Voice alert language"
+              value={voiceLang}
+              onChange={(e) => setVoiceLang(e.target.value as VoiceLang)}
+              className="hidden md:block px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-[11px] font-semibold"
+            >
+              <option value="en-IN">EN Voice</option>
+              <option value="hi-IN">HI हिन्दी</option>
+              <option value="te-IN">TE తెలుగు</option>
+              <option value="ta-IN">TA தமிழ்</option>
+            </select>
 
             <button
               type="button"

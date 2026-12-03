@@ -169,10 +169,10 @@ def test_device_api_key_crud_scoping_and_human_jwt_rejection(client):
 
 def test_env_sim_enabled_defaults(monkeypatch):
     monkeypatch.delenv("SIM_ENABLED_ON_START", raising=False)
-    prod_settings = Settings(ENV="production", jwt_secret_key="j" * 32, device_api_key="d" * 32)
+    prod_settings = Settings(_env_file=None, ENV="production", jwt_secret_key="j" * 32, device_api_key="d" * 32)
     assert prod_settings.environment == "production"
     assert prod_settings.sim_enabled_on_start is False
 
-    dev_settings = Settings(ENV="development")
+    dev_settings = Settings(_env_file=None, ENV="development")
     assert dev_settings.environment == "development"
     assert dev_settings.sim_enabled_on_start is True

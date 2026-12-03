@@ -41,6 +41,19 @@ export function AlertsPage({
     }
   };
 
+  const handleFeedback = async (id: number, label: "CONFIRMED_HAZARD" | "FALSE_ALARM") => {
+    setBusyId(id);
+    setErr(null);
+    try {
+      await api.submitAlertFeedback(id, label, noteById[id] || "");
+      await onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Failed to submit feedback");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
@@ -96,6 +109,14 @@ export function AlertsPage({
           >
             <FileText className="w-3.5 h-3.5 text-emerald-500" />
             Shift Report (.md)
+          </button>
+
+          <button
+            onClick={() => api.downloadShiftReportPdf()}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold"
+          >
+            <Download className="w-3.5 h-3.5 text-rose-500" />
+            Shift Report (PDF)
           </button>
         </div>
       </div>
@@ -197,7 +218,13 @@ export function AlertsPage({
                   </p>
                 )}
 
-                {canManage && alert.status !== "RESOLVED" && (
+                {alert.feedback_label && (
+                  <p className="text-[11px] font-mono text-indigo-500">
+                    Active Learning Label: <strong>{alert.feedback_label}</strong>
+                  </p>
+                )}
+
+                {canManage && (
                   <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                     <input
                       type="text"
@@ -217,13 +244,31 @@ export function AlertsPage({
                         Acknowledge
                       </button>
                     )}
+                    {alert.status !== "RESOLVED" && (
+                      <button
+                        disabled={busyId === alert.id}
+                        onClick={() => handleAction(alert.id, "RESOLVED")}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Resolve
+                      </button>
+                    )}
                     <button
+                      type="button"
                       disabled={busyId === alert.id}
-                      onClick={() => handleAction(alert.id, "RESOLVED")}
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-50"
+                      onClick={() => handleFeedback(alert.id, "CONFIRMED_HAZARD")}
+                      className="px-2.5 py-1.5 rounded-lg border border-rose-500/40 text-rose-500 hover:bg-rose-500/10 text-xs font-semibold disabled:opacity-50"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Resolve
+                      Confirm Hazard
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === alert.id}
+                      onClick={() => handleFeedback(alert.id, "FALSE_ALARM")}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-400/40 text-slate-500 hover:bg-slate-500/10 text-xs font-semibold disabled:opacity-50"
+                    >
+                      Mark False Alarm
                     </button>
                   </div>
                 )}

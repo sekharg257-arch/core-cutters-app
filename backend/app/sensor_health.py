@@ -111,6 +111,31 @@ def _is_stuck(key: str, current_val: float, recent_readings: list[dict[str, Any]
     return all(abs(v - current_val) < 1e-9 for v in prev_vals)
 
 
+def _page_hinkley_drift(values: list[float], delta: float = 10.0, threshold: float = 180.0) -> bool:
+    """Detect gradual monotonic baseline drift on MQ gas sensors without flagging fast spikes."""
+    if len(values) < 10:
+        return False
+    diffs = [abs(b - a) for a, b in zip(values[:-1], values[1:])]
+    if not diffs or max(diffs) >= 80.0:
+        return False
+    if (values[-1] - values[0]) < 45.0:
+        return False
+
+    mean_v = 0.0
+    cum = 0.0
+    min_cum = 0.0
+    max_ph = 0.0
+    for idx, x in enumerate(values, start=1):
+        mean_v += (x - mean_v) / idx
+        cum += x - mean_v - delta
+        if cum < min_cum:
+            min_cum = cum
+        ph = cum - min_cum
+        if ph > max_ph:
+            max_ph = ph
+    return max_ph > threshold
+
+
 def evaluate_sensor_health(
     node_id: str,
     readings: dict[str, Any],
@@ -171,6 +196,17 @@ def evaluate_sensor_health(
         if st == "GOOD" and _is_stuck(field_key, float(val), recent_readings, int(stuck_window)):
             st = "DEGRADED"
             reasons.append(f"{field_key} constant across {int(stuck_window)} consecutive samples")
+        if st == "GOOD" and field_key in {"mq2_adc", "mq4_adc", "mq135_adc"}:
+            series = [
+                float(r[field_key])
+                for r in recent_readings
+                if _is_finite_number(r.get(field_key))
+            ] + [float(val)]
+            if _page_hinkley_drift(series[-25:]):
+                st = "RECALIBRATION_DUE"
+                reasons.append(
+                    f"Page-Hinkley baseline drift detected on {field_key}; clean-air recalibration due"
+                )
         record(sensor_name, st, reasons)
 
     # Check DHT11 (temp_c + humidity_pct)
@@ -218,6 +254,26 @@ def evaluate_sensor_health(
                 elif st == "DEGRADED" and imu_status == "GOOD":
                     imu_status = "DEGRADED"
             record("mpu6050", imu_status, imu_reasons)
+
+        # Physics cross-sensor fault check: high IMU vibration + flat-zero piezo => PIEZO_DISCONNECTED
+        if (
+            configured_state("piezo_adc") is None
+            and configured_state("mpu6050") is None
+            and _is_finite_number(readings.get("piezo_adc"))
+            and float(readings["piezo_adc"]) == 0.0
+            and all(_is_finite_number(readings.get(k)) for k in ("accel_x", "accel_y", "accel_z"))
+        ):
+            ax, ay, az = float(readings["accel_x"]), float(readings["accel_y"]), float(readings["accel_z"])
+            accel_mag = math.sqrt(ax * ax + ay * ay + az * az)
+            if abs(accel_mag - 1.0) >= 0.25:
+                record(
+                    "piezo_adc",
+                    "PIEZO_DISCONNECTED",
+                    [
+                        f"Cross-sensor physics check: IMU vibration deviation {abs(accel_mag - 1.0):.2f}g "
+                        f"with piezo_adc=0 suggests disconnected piezo lead rather than true microseismic quiet"
+                    ],
+                )
 
     counts: dict[str, int] = {}
     for info in sensors_health.values():

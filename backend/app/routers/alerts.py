@@ -9,9 +9,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import AlertRecord, User
+from ..models import AlertFeedback, AlertRecord, TelemetryRecord, User
 from ..pipeline import record_audit, serialize_alert
-from ..schemas import AlertAcknowledgeRequest, AlertOut
+from ..schemas import (
+    AlertAcknowledgeRequest,
+    AlertFeedbackOut,
+    AlertFeedbackRequest,
+    AlertOut,
+)
 from ..security import get_current_user, require_roles
 
 router = APIRouter(prefix="/api/v1/alerts", tags=["Alerts"])
@@ -31,7 +36,86 @@ def list_alerts(
     if severity != "ALL":
         q = q.filter(AlertRecord.severity == severity)
     rows = q.order_by(AlertRecord.timestamp.desc(), AlertRecord.id.desc()).limit(limit).all()
-    return [serialize_alert(r) for r in rows]
+    feedback_rows = (
+        db.query(AlertFeedback)
+        .filter(AlertFeedback.org_id == current_user.org_id)
+        .order_by(AlertFeedback.id.asc())
+        .all()
+    )
+    feedback_by_alert = {fb.alert_id: fb.label for fb in feedback_rows}
+    out = []
+    for r in rows:
+        item = serialize_alert(r)
+        item["feedback_label"] = feedback_by_alert.get(r.id)
+        out.append(item)
+    return out
+
+
+@router.post("/{alert_id}/feedback", response_model=AlertFeedbackOut, status_code=status.HTTP_201_CREATED)
+def submit_alert_feedback(
+    alert_id: int,
+    payload: AlertFeedbackRequest,
+    current_user: User = Depends(require_roles("admin", "operator")),
+    db: Session = Depends(get_db),
+):
+    alert = (
+        db.query(AlertRecord)
+        .filter(AlertRecord.id == alert_id, AlertRecord.org_id == current_user.org_id)
+        .first()
+    )
+    if alert is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found.")
+
+    tel = (
+        db.query(TelemetryRecord)
+        .filter(
+            TelemetryRecord.org_id == current_user.org_id,
+            TelemetryRecord.node_id == alert.node_id,
+            TelemetryRecord.is_simulated == alert.is_simulated,
+            TelemetryRecord.timestamp <= alert.timestamp,
+        )
+        .order_by(TelemetryRecord.timestamp.desc(), TelemetryRecord.id.desc())
+        .first()
+    )
+
+    existing = (
+        db.query(AlertFeedback)
+        .filter(AlertFeedback.org_id == current_user.org_id, AlertFeedback.alert_id == alert_id)
+        .first()
+    )
+    if existing is not None:
+        existing.label = payload.label
+        existing.notes = payload.notes.strip()
+        existing.submitted_by = current_user.username
+        if tel is not None:
+            existing.telemetry_id = tel.id
+        db.commit()
+        db.refresh(existing)
+        fb = existing
+    else:
+        fb = AlertFeedback(
+            org_id=current_user.org_id,
+            alert_id=alert_id,
+            node_id=alert.node_id,
+            telemetry_id=tel.id if tel else None,
+            label=payload.label,
+            submitted_by=current_user.username,
+            notes=payload.notes.strip(),
+        )
+        db.add(fb)
+        db.commit()
+        db.refresh(fb)
+
+    record_audit(
+        db,
+        actor_username=current_user.username,
+        actor_role=current_user.role,
+        action="ALERT_FEEDBACK",
+        target=f"alert#{alert_id}",
+        details=f"label={payload.label}",
+        org_id=current_user.org_id,
+    )
+    return AlertFeedbackOut.model_validate(fb)
 
 
 @router.patch("/{alert_id}", response_model=AlertOut)

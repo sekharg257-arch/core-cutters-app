@@ -1,0 +1,49 @@
+{
+  "model_name": "RandomForestClassifier",
+  "hybrid_model_name": "Hybrid RF + IsolationForest",
+  "model_version": "3.0.0",
+  "trainer_backend": "numpy_cart_fallback",
+  "trained_at": "2026-12-03T16:27:39.805747+00:00",
+  "data_source": "synthetic_multidomain_v3",
+  "total_samples": 1800,
+  "train_samples": 1440,
+  "test_samples": 360,
+  "accuracy": 1.0,
+  "precision_macro": 1.0,
+  "recall_macro": 1.0,
+  "f1_macro": 1.0,
+  "labels": [
+    "SAFE",
+    "WARNING",
+    "CRITICAL"
+  ],
+  "confusion_matrix": [
+    [
+      120,
+      0,
+      0
+    ],
+    [
+      0,
+      120,
+      0
+    ],
+    [
+      0,
+      0,
+      120
+    ]
+  ],
+  "feature_importances": {
+    "mq4_adc": 0.1242,
+    "mq135_adc": 0.1221,
+    "mq2_adc": 0.2484,
+    "temp_c": 0.0549,
+    "humidity_pct": 0.0016,
+    "piezo_adc": 0.1004,
+    "hx711_raw": 0.1171,
+    "distance_cm": 0.0274,
+    "accel_mag": 0.1024,
+    "gyro_mag": 0.1013
+  }
+}

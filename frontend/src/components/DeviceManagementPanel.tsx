@@ -33,6 +33,11 @@ export function DeviceManagementPanel() {
   const [selectedGateway, setSelectedGateway] = useState("");
   const [selectedNode, setSelectedNode] = useState("");
   const [oneTimeKey, setOneTimeKey] = useState("");
+  const [commands, setCommands] = useState<
+    { id: number; node_id: string; command: string; status: string; issued_by: string; created_at: string }[]
+  >([]);
+  const [cmdNodeId, setCmdNodeId] = useState("node_1");
+  const [confirmCutoffOpen, setConfirmCutoffOpen] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -40,7 +45,7 @@ export function DeviceManagementPanel() {
   const canManageCalibration = user?.role === "admin" || user?.role === "operator";
 
   const refresh = useCallback(async () => {
-    const [gatewayRows, deviceRows, nodeRows, siteRows, keyRows] = await Promise.all([
+    const [gatewayRows, deviceRows, nodeRows, siteRows, keyRows, cmdRows] = await Promise.all([
       api.listGateways(),
       api.listDeviceStatus(),
       api.listNodes(),
@@ -48,11 +53,13 @@ export function DeviceManagementPanel() {
       user?.role === "admin" || user?.role === "operator"
         ? api.listDeviceApiKeys()
         : Promise.resolve([] as DeviceApiKeyItem[]),
+      api.listDownlinkCommands(12).catch(() => []),
     ]);
     setGateways(gatewayRows);
     setDevices(deviceRows);
     setNodes(nodeRows);
     setSites(siteRows);
+    setCommands(cmdRows);
     setApiKeys(keyRows);
     setSiteId((current) => current || String(siteRows[0]?.id ?? ""));
     setKeySiteId((current) => current || String(siteRows[0]?.id ?? ""));
@@ -189,6 +196,22 @@ export function DeviceManagementPanel() {
       setFeedback(`Cleared calibration offsets for ${nodeId}.`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Failed to reset calibration.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendCommand = async (command: string) => {
+    setBusy(true);
+    setError("");
+    setFeedback("");
+    try {
+      const res = await api.issueDownlinkCommand(cmdNodeId, command);
+      await refresh();
+      setFeedback(`Queued downlink command #${res.id}: ${res.command} -> ${res.node_id} (${res.status}).`);
+      setConfirmCutoffOpen(false);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Failed to send downlink command.");
     } finally {
       setBusy(false);
     }
@@ -399,6 +422,119 @@ export function DeviceManagementPanel() {
               );
             })}
           </div>
+        </div>
+      )}
+
+      {canManageCalibration && (
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold">Emergency Actuation & Relay Downlink (Raspberry Pi 5)</h3>
+              <p className="text-xs text-slate-500">
+                Queue verified hardware commands polled via X-Device-Key with automatic relay acknowledgment.
+              </p>
+            </div>
+            <select
+              value={cmdNodeId}
+              onChange={(e) => setCmdNodeId(e.target.value)}
+              className="rounded border border-slate-300 dark:border-slate-700 bg-transparent px-2 py-1 text-xs"
+            >
+              {(nodes.length > 0 ? nodes : [{ node_id: "node_1", name: "Node 1" } as NodeConfigItem]).map((n) => (
+                <option key={n.node_id} value={n.node_id}>
+                  {n.node_id} ({n.name})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void sendCommand("EXHAUST_FAN_ON")}
+              className="rounded bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+            >
+              Exhaust Fan ON
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void sendCommand("EXHAUST_FAN_OFF")}
+              className="rounded border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50"
+            >
+              Exhaust Fan OFF
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void sendCommand("EVAC_STROBE_ON")}
+              className="rounded bg-amber-600 hover:bg-amber-500 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+            >
+              Evacuate Strobe ON
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void sendCommand("BUZZER_TEST")}
+              className="rounded bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+            >
+              Test Buzzer
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirmCutoffOpen(true)}
+              className="rounded bg-rose-600 hover:bg-rose-500 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+            >
+              Power Cutoff Relay
+            </button>
+          </div>
+
+          {confirmCutoffOpen && (
+            <div className="rounded-lg border border-rose-500/50 bg-rose-500/10 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-rose-600 dark:text-rose-300">
+                Confirm POWER_CUTOFF_RELAY on {cmdNodeId}? Non-intrinsic underground face power will be isolated.
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void sendCommand("POWER_CUTOFF_RELAY")}
+                  className="rounded bg-rose-600 px-3 py-1 text-xs font-bold text-white"
+                >
+                  Confirm Cutoff
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmCutoffOpen(false)}
+                  className="rounded border border-slate-400/40 px-2.5 py-1 text-xs"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {commands.length > 0 && (
+            <div className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+              {commands.slice(0, 6).map((c) => (
+                <div key={c.id} className="py-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong className="font-mono">{c.command}</strong> on <code>{c.node_id}</code> · by {c.issued_by}
+                  </span>
+                  <span
+                    className={
+                      c.status === "ACKED"
+                        ? "px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-semibold"
+                        : "px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 font-semibold"
+                    }
+                  >
+                    {c.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

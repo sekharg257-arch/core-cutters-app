@@ -5,6 +5,7 @@ import type {
   DeviceApiKeyItem,
   DeviceStatusItem,
   FleetKpis,
+  ForecastResponse,
   GatewayItem,
   GeneratedCredentials,
   NodeConfigItem,
@@ -19,6 +20,34 @@ import type {
 } from "../types";
 
 const TOKEN_KEY = "core_cutters_token";
+
+export class UnauthorizedError extends Error {
+  status = 401;
+  constructor(message = "Session expired, please sign in again.") {
+    super(message);
+    this.name = "UnauthorizedError";
+  }
+}
+
+type UnauthorizedListener = (message: string) => void;
+const unauthorizedListeners = new Set<UnauthorizedListener>();
+
+export function subscribeUnauthorized(listener: UnauthorizedListener): () => void {
+  unauthorizedListeners.add(listener);
+  return () => {
+    unauthorizedListeners.delete(listener);
+  };
+}
+
+function handleUnauthorizedResponse(path: string, message: string): never {
+  const isAuthEndpoint =
+    path.startsWith("/api/v1/auth/login") || path.startsWith("/api/v1/auth/register");
+  if (!isAuthEndpoint) {
+    setStoredToken(null);
+    unauthorizedListeners.forEach((cb) => cb("Session expired, please sign in again."));
+  }
+  throw new UnauthorizedError(message);
+}
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
@@ -36,17 +65,36 @@ export function setStoredToken(token: string | null, remember = true): void {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function authFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
     ...(options.headers as Record<string, string> | undefined),
   };
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
-
   const res = await fetch(path, { ...options, headers });
+  if (res.status === 401) {
+    let detail = "Session expired, please sign in again.";
+    try {
+      const body = await res.clone().json();
+      if (body?.detail) detail = String(body.detail);
+    } catch {
+      // ignore JSON parse error
+    }
+    handleUnauthorizedResponse(path, detail);
+  }
+  return res;
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await authFetch(path, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers as Record<string, string> | undefined),
+    },
+  });
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
     try {
@@ -186,6 +234,11 @@ export const api = {
     return request<TelemetryPacket[]>(`/api/v1/telemetry/history?${params.toString()}`);
   },
 
+  getForecast: (nodeId = "node_1", mode: "all" | "simulated" | "live" = "all") =>
+    request<ForecastResponse>(
+      `/api/v1/telemetry/forecast?node_id=${encodeURIComponent(nodeId)}&mode=${mode}`
+    ),
+
   getSimulatorStatus: () => request<SimulatorStatus>("/api/v1/telemetry/simulator/status"),
 
   controlSimulator: (running: boolean, scenario: ScenarioType, interval_seconds: number) =>
@@ -214,11 +267,46 @@ export const api = {
       body: JSON.stringify({ status, resolution_note }),
     }),
 
+  submitAlertFeedback: (
+    alertId: number,
+    label: "CONFIRMED_HAZARD" | "FALSE_ALARM",
+    notes = ""
+  ) =>
+    request<{ id: number; alert_id: number; label: string }>(
+      `/api/v1/alerts/${alertId}/feedback`,
+      {
+        method: "POST",
+        body: JSON.stringify({ label, notes }),
+      }
+    ),
+
+  getMlMetrics: () =>
+    request<{ metrics: Record<string, unknown>; feedback_samples: number }>("/api/v1/ml/metrics"),
+
+  retrainMlModel: () =>
+    request<{
+      retrained: boolean;
+      swapped: boolean;
+      active_f1: number;
+      new_f1: number;
+      feedback_samples_used: number;
+      metrics: Record<string, unknown>;
+    }>("/api/v1/ml/retrain", { method: "POST" }),
+
+  downloadEsp32Header: async () => {
+    const res = await authFetch("/api/v1/ml/export-esp32-header");
+    if (!res.ok) throw new Error("Failed to export ESP32 TinyML header");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "core_cutters_tinyml.h";
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
   downloadAlertsCsv: async () => {
-    const token = getStoredToken();
-    const res = await fetch("/api/v1/alerts/export.csv", {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
+    const res = await authFetch("/api/v1/alerts/export.csv");
     if (!res.ok) throw new Error("Failed to export CSV");
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -233,10 +321,8 @@ export const api = {
     nodeId = "all",
     mode: "all" | "simulated" | "live" = "all"
   ) => {
-    const token = getStoredToken();
-    const res = await fetch(
-      `/api/v1/telemetry/export.csv?node_id=${nodeId}&mode=${mode}&limit=500`,
-      { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+    const res = await authFetch(
+      `/api/v1/telemetry/export.csv?node_id=${nodeId}&mode=${mode}&limit=500`
     );
     if (!res.ok) throw new Error("Failed to export telemetry CSV");
     const blob = await res.blob();
@@ -251,10 +337,7 @@ export const api = {
   listAuditLogs: () => request<AuditLogItem[]>("/api/v1/audit?limit=100"),
 
   downloadShiftReport: async () => {
-    const token = getStoredToken();
-    const res = await fetch("/api/v1/audit/shift-report.md", {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
+    const res = await authFetch("/api/v1/audit/shift-report.md");
     if (!res.ok) throw new Error("Failed to generate shift report");
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -265,16 +348,62 @@ export const api = {
     URL.revokeObjectURL(url);
   },
 
-  askAiAdvisor: (node_id: string, question?: string) =>
+  downloadShiftReportPdf: async () => {
+    const res = await authFetch("/api/v1/audit/shift-report/pdf");
+    if (!res.ok) throw new Error("Failed to generate PDF shift report");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "core_cutters_shift_report.pdf";
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  askAiAdvisor: (node_id: string, question?: string, force_refresh = false) =>
     request<{
       mode: "local_deterministic" | "live_llm";
-      provider: string;
+      provider: "gemini" | "local_fallback";
+      model: string;
+      model_used?: string;
+      root_cause: string;
+      sensor_fault_likelihood: string;
+      severity_assessment: string;
       advisory: string;
       recommended_actions: string[];
+      citations?: {
+        id: string;
+        source: string;
+        category: string;
+        title: string;
+        content: string;
+        score: number;
+      }[];
+      cached?: boolean;
       disclaimer: string;
-    }>("/api/v1/ai/analyze", {
+    }>("/api/v1/ai/diagnose", {
       method: "POST",
-      body: JSON.stringify({ node_id, question: question || null }),
+      body: JSON.stringify({ node_id, question: question || null, force_refresh }),
+    }),
+
+  chatWithCopilot: (question: string, node_id = "node_1") =>
+    request<{
+      answer: string;
+      citations: {
+        id: string;
+        source: string;
+        category: string;
+        title: string;
+        content: string;
+        score: number;
+      }[];
+      provider: "gemini" | "local_fallback";
+      model_used: string;
+      mode: "local_deterministic" | "live_llm";
+      context_summary: string;
+    }>("/api/v1/ai/chat", {
+      method: "POST",
+      body: JSON.stringify({ question, node_id }),
     }),
 
   listNodes: () => request<NodeConfigItem[]>("/api/v1/nodes"),
@@ -416,4 +545,77 @@ export const api = {
       retrieved_at: string;
       disclaimer: string;
     }>(`/api/v1/knowledge/wikipedia?topic=${encodeURIComponent(topic)}`),
+
+  getEvacuationRoute: (startNode = "node_1") =>
+    request<{
+      start_node: string;
+      target_portal: string;
+      path: string[];
+      edges_used: { from: string; to: string; distance_m: number; airflow: string }[];
+      total_distance_m: number;
+      route_risk_cost: number;
+      blocked_nodes: string[];
+      warning_nodes: string[];
+      guidance: string;
+      spatial_correlation: {
+        correlated: boolean;
+        event_type: string | null;
+        affected_nodes: string[];
+        summary: string;
+      };
+      graph: {
+        nodes: {
+          id: string;
+          label: string;
+          kind: string;
+          x: number;
+          y: number;
+          z: number;
+          risk_level: string;
+          anomaly_score: number | null;
+        }[];
+        edges: { source: string; target: string; distance_m: number; airflow: string }[];
+      };
+    }>(`/api/v1/sites/evacuation-route?start_node=${encodeURIComponent(startNode)}`),
+
+  issueDownlinkCommand: (nodeId: string, command: string, params: Record<string, unknown> = {}) =>
+    request<{
+      id: number;
+      node_id: string;
+      command: string;
+      status: string;
+      issued_by: string;
+      acked_at: string | null;
+      created_at: string;
+    }>(`/api/v1/devices/nodes/${encodeURIComponent(nodeId)}/command`, {
+      method: "POST",
+      body: JSON.stringify({ command, params }),
+    }),
+
+  listDownlinkCommands: (limit = 20) =>
+    request<
+      {
+        id: number;
+        node_id: string;
+        command: string;
+        status: string;
+        issued_by: string;
+        acked_at: string | null;
+        created_at: string;
+      }[]
+    >(`/api/v1/devices/commands?limit=${limit}`),
+
+  verifyAuditLedger: () =>
+    request<{
+      status: "VERIFIED" | "TAMPERED";
+      total_entries: number;
+      chain_head_hash: string;
+      broken_ids: number[];
+    }>("/api/v1/audit/verify"),
+
+  runStressTest: (scenario: "VENTILATION_FAILURE" | "METHANE_SURGE" | "ROOF_SAG_CASCADE") =>
+    request<{ scenario: string; is_simulated: boolean; generated: unknown[] }>(
+      `/api/v1/telemetry/stress-test?scenario=${encodeURIComponent(scenario)}`,
+      { method: "POST" }
+    ),
 };

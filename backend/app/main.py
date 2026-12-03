@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from .config import get_settings
+from .config import Settings, get_settings
 from .database import Base, SessionLocal, engine, get_db
 from .migrations import run_schema_migrations
 from .models import User, WsTicket
@@ -25,6 +25,7 @@ from .routers import (
     config_router,
     devices,
     knowledge,
+    ml_router,
     sites,
     telemetry,
 )
@@ -66,135 +67,145 @@ async def lifespan(_: FastAPI):
                 pass
 
 
-app = FastAPI(
-    title=settings.app_name,
-    version="2.1.0",
-    lifespan=lifespan,
-)
+def create_app(runtime_settings: Settings | None = None) -> FastAPI:
+    cfg = runtime_settings or settings
+    is_prod = cfg.environment.lower() == "production"
+    application = FastAPI(
+        title=cfg.app_name,
+        version="2.1.0",
+        lifespan=lifespan,
+        docs_url=None if is_prod else "/docs",
+        redoc_url=None if is_prod else "/redoc",
+        openapi_url=None if is_prod else "/openapi.json",
+    )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origin_list(),
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.cors_origin_list(),
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Device-Key", "X-Gateway-Key"],
+    )
 
-app.include_router(auth.router)
-app.include_router(sites.router)
-app.include_router(telemetry.router)
-app.include_router(alerts.router)
-app.include_router(config_router.router)
-app.include_router(devices.router)
-app.include_router(audit.router)
-app.include_router(ai_router.router)
-app.include_router(knowledge.router)
+    application.include_router(auth.router)
+    application.include_router(sites.router)
+    application.include_router(telemetry.router)
+    application.include_router(alerts.router)
+    application.include_router(config_router.router)
+    application.include_router(devices.router)
+    application.include_router(audit.router)
+    application.include_router(ai_router.router)
+    application.include_router(ml_router.router)
+    application.include_router(knowledge.router)
 
+    @application.get("/health")
+    def root_healthcheck(response: Response):
+        db = SessionLocal()
+        try:
+            db.execute(text("SELECT 1"))
+            return {
+                "status": "ok",
+                "database": "connected",
+                "service": cfg.app_name,
+                "environment": cfg.environment,
+            }
+        except Exception as exc:
+            response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+            return {
+                "status": "error",
+                "database": "unavailable",
+                "detail": str(exc),
+            }
+        finally:
+            db.close()
 
-@app.get("/health")
-def root_healthcheck(response: Response):
-    db = SessionLocal()
-    try:
-        db.execute(text("SELECT 1"))
-        return {
-            "status": "ok",
-            "database": "connected",
-            "service": settings.app_name,
-            "environment": settings.environment,
-        }
-    except Exception as exc:
-        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-        return {
-            "status": "error",
-            "database": "unavailable",
-            "detail": str(exc),
-        }
-    finally:
-        db.close()
+    @application.get("/api/v1/health")
+    def healthcheck():
+        return {"status": "ok", "service": cfg.app_name, "environment": cfg.environment}
 
+    @application.post("/api/auth/ws-ticket", response_model=WsTicketOut, tags=["Authentication"])
+    def create_ws_ticket(
+        current_user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ):
+        return issue_ws_ticket(current_user, db)
 
-@app.get("/api/v1/health")
-def healthcheck():
-    return {"status": "ok", "service": settings.app_name, "environment": settings.environment}
-
-
-@app.post("/api/auth/ws-ticket", response_model=WsTicketOut, tags=["Authentication"])
-def create_ws_ticket(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    return issue_ws_ticket(current_user, db)
-
-
-@app.websocket("/ws/telemetry")
-async def telemetry_websocket(websocket: WebSocket, ticket: str = Query(default="")):
-    if not ticket:
-        await websocket.close(code=4401)
-        return
-
-    ticket_hash = hash_reset_token(ticket)
-    now = datetime.now(timezone.utc)
-    db = SessionLocal()
-    try:
-        updated = (
-            db.query(WsTicket)
-            .filter(WsTicket.ticket_hash == ticket_hash, WsTicket.used.is_(False))
-            .update({"used": True}, synchronize_session=False)
-        )
-        db.commit()
-        if updated != 1:
+    @application.websocket("/ws/telemetry")
+    async def telemetry_websocket(websocket: WebSocket, ticket: str = Query(default="")):
+        if not ticket:
             await websocket.close(code=4401)
             return
 
-        ticket_row = db.query(WsTicket).filter(WsTicket.ticket_hash == ticket_hash).first()
-        if ticket_row is None:
-            await websocket.close(code=4401)
-            return
-        exp = (
-            ticket_row.expires_at
-            if ticket_row.expires_at.tzinfo
-            else ticket_row.expires_at.replace(tzinfo=timezone.utc)
-        )
-        if exp < now:
-            await websocket.close(code=4401)
-            return
+        ticket_hash = hash_reset_token(ticket)
+        now = datetime.now(timezone.utc)
+        db = SessionLocal()
+        try:
+            updated = (
+                db.query(WsTicket)
+                .filter(WsTicket.ticket_hash == ticket_hash, WsTicket.used.is_(False))
+                .update({"used": True}, synchronize_session=False)
+            )
+            db.commit()
+            if updated != 1:
+                await websocket.close(code=4401)
+                return
 
-        user = (
-            db.query(User)
-            .filter(User.id == ticket_row.user_id, User.is_active.is_(True))
-            .first()
-        )
-        if user is None:
-            await websocket.close(code=4401)
-            return
-        org_id = user.org_id
-    finally:
-        db.close()
+            ticket_row = db.query(WsTicket).filter(WsTicket.ticket_hash == ticket_hash).first()
+            if ticket_row is None:
+                await websocket.close(code=4401)
+                return
+            exp = (
+                ticket_row.expires_at
+                if ticket_row.expires_at.tzinfo
+                else ticket_row.expires_at.replace(tzinfo=timezone.utc)
+            )
+            if exp < now:
+                await websocket.close(code=4401)
+                return
 
-    await ws_manager.connect(websocket, org_id=org_id)
-    try:
-        while True:
-            msg = await websocket.receive_text()
-            if msg == "ping":
-                await websocket.send_text("pong")
-    except WebSocketDisconnect:
-        ws_manager.disconnect(websocket)
-    except Exception:
-        ws_manager.disconnect(websocket)
+            user = (
+                db.query(User)
+                .filter(User.id == ticket_row.user_id, User.is_active.is_(True))
+                .first()
+            )
+            if user is None:
+                await websocket.close(code=4401)
+                return
+            org_id = user.org_id
+        finally:
+            db.close()
+
+        await ws_manager.connect(websocket, org_id=org_id)
+        try:
+            while True:
+                msg = await websocket.receive_text()
+                if msg == "ping":
+                    await websocket.send_text("pong")
+        except WebSocketDisconnect:
+            ws_manager.disconnect(websocket)
+        except Exception:
+            ws_manager.disconnect(websocket)
+
+    dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+    if dist_dir.exists():
+        assets_dir = dist_dir / "assets"
+        if assets_dir.exists():
+            application.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+        @application.get("/{full_path:path}")
+        async def serve_spa(full_path: str):
+            if (
+                full_path.startswith("api/")
+                or full_path.startswith("ws/")
+                or (is_prod and full_path in {"docs", "docs/", "redoc", "redoc/", "openapi.json"})
+            ):
+                raise HTTPException(status_code=404, detail="Not found")
+            target = dist_dir / full_path
+            if target.is_file():
+                return FileResponse(str(target))
+            return FileResponse(str(dist_dir / "index.html"))
+
+    return application
 
 
-# Serve production React build when present
-DIST_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
-if DIST_DIR.exists():
-    assets_dir = DIST_DIR / "assets"
-    if assets_dir.exists():
-        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
-
-    @app.get("/{full_path:path}")
-    async def serve_spa(full_path: str):
-        if full_path.startswith("api/") or full_path.startswith("ws/"):
-            raise HTTPException(status_code=404, detail="Not found")
-        target = DIST_DIR / full_path
-        if target.is_file():
-            return FileResponse(str(target))
-        return FileResponse(str(DIST_DIR / "index.html"))
+app = create_app(settings)

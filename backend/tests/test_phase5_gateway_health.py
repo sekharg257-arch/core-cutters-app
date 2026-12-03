@@ -39,6 +39,7 @@ def test_root_health_returns_db_status(client):
 def test_admin_initial_password_env_used_in_production(tmp_path, monkeypatch):
     monkeypatch.setenv("ADMIN_INITIAL_PASSWORD", "Prod-Initial-Pass-2026!")
     settings = Settings(
+        _env_file=None,
         environment="production",
         jwt_secret_key="j" * 32,
         device_api_key="d" * 32,

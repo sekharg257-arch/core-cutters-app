@@ -11,10 +11,12 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..forecaster import generate_node_forecast
 from ..models import AlertRecord, NodeConfig, Site, TelemetryRecord, User
 from ..notifier import dispatch_webhook, get_webhook_config
 from ..pipeline import (
     _primary_metric_key,
+    enrich_alert_with_ai_diagnosis,
     process_telemetry_packet,
     record_audit,
     serialize_alert,
@@ -82,6 +84,7 @@ async def ingest_hardware_telemetry(
             org_id=record.org_id,
             metric_key=_primary_metric_key(out.get("explainability", {})),
         )
+        await enrich_alert_with_ai_diagnosis(db, record, alert)
     return out
 
 
@@ -307,6 +310,30 @@ def get_telemetry_history(
     return [serialize_telemetry(r) for r in rows_chrono]
 
 
+@router.get("/forecast")
+def get_telemetry_forecast(
+    node_id: str = "node_1",
+    mode: Literal["all", "simulated", "live"] = "all",
+    limit: int = Query(default=40, ge=4, le=200),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Forecast next 15 minutes with 95% conformal bounds and Fukuzono 1/v time-to-critical."""
+    q = db.query(TelemetryRecord).filter(
+        TelemetryRecord.org_id == current_user.org_id,
+        TelemetryRecord.node_id == node_id,
+    )
+    if mode == "simulated":
+        q = q.filter(TelemetryRecord.is_simulated.is_(True))
+    elif mode == "live":
+        q = q.filter(TelemetryRecord.is_simulated.is_(False))
+    rows = q.order_by(TelemetryRecord.timestamp.desc(), TelemetryRecord.id.desc()).limit(limit).all()
+    records = [serialize_telemetry(r) for r in reversed(rows)]
+    forecast = generate_node_forecast(records)
+    forecast["node_id"] = node_id
+    return forecast
+
+
 @router.get("/simulator/status")
 def get_simulator_status(_: User = Depends(get_current_user)):
     return {
@@ -443,3 +470,129 @@ async def trigger_simulator_pulse(
         if alert is not None:
             await ws_manager.broadcast({"type": "alert", "data": serialize_alert(alert)}, org_id=rec.org_id)
     return {"generated": created}
+
+
+@router.post("/stress-test")
+async def run_whatif_stress_test(
+    scenario: Literal["VENTILATION_FAILURE", "METHANE_SURGE", "ROOF_SAG_CASCADE"] = Query(
+        default="METHANE_SURGE"
+    ),
+    current_user: User = Depends(require_roles("admin", "operator")),
+    db: Session = Depends(get_db),
+):
+    """Run an isolated [SIMULATED] What-If disaster stress-test pulse without touching live hardware data."""
+    n2_cfg = (
+        db.query(NodeConfig)
+        .filter(NodeConfig.node_id == "node_2", NodeConfig.org_id == current_user.org_id)
+        .first()
+    )
+    n2_sensors = json.loads(n2_cfg.sensors_json) if n2_cfg else {}
+    dht11_active = n2_sensors.get("dht11") == "ACTIVE"
+    now = datetime.now(timezone.utc)
+
+    if scenario == "VENTILATION_FAILURE":
+        n1_readings = {
+            "mq4_adc": 1820,
+            "mq135_adc": 2380,
+            "mq2_adc": 1690,
+            "temp_c": 34.5,
+            "humidity_pct": 78.0,
+            "tilt_detected": False,
+            "accel_x": 0.03,
+            "accel_y": -0.02,
+            "accel_z": 1.01,
+            "gyro_x": 0.4,
+            "gyro_y": -0.3,
+            "gyro_z": 0.1,
+            "piezo_adc": 240,
+            "hx711_raw": 131000,
+            "distance_cm": 179.0,
+        }
+        n2_readings = {
+            "mq2_adc": 2150,
+            "temp_c": 33.8 if dht11_active else None,
+            "humidity_pct": 76.0 if dht11_active else None,
+        }
+    elif scenario == "ROOF_SAG_CASCADE":
+        n1_readings = {
+            "mq4_adc": 790,
+            "mq135_adc": 640,
+            "mq2_adc": 680,
+            "temp_c": 29.0,
+            "humidity_pct": 66.0,
+            "tilt_detected": True,
+            "accel_x": 0.48,
+            "accel_y": -0.39,
+            "accel_z": 1.44,
+            "gyro_x": 5.2,
+            "gyro_y": -4.4,
+            "gyro_z": 2.9,
+            "piezo_adc": 2180,
+            "hx711_raw": 214000,
+            "distance_cm": 128.0,
+        }
+        n2_readings = {
+            "mq2_adc": 940,
+            "temp_c": 28.5 if dht11_active else None,
+            "humidity_pct": 65.0 if dht11_active else None,
+        }
+    else:  # METHANE_SURGE
+        n1_readings = {
+            "mq4_adc": 3480,
+            "mq135_adc": 1460,
+            "mq2_adc": 2820,
+            "temp_c": 31.8,
+            "humidity_pct": 68.0,
+            "tilt_detected": False,
+            "accel_x": 0.06,
+            "accel_y": -0.04,
+            "accel_z": 1.04,
+            "gyro_x": 0.8,
+            "gyro_y": -0.6,
+            "gyro_z": 0.4,
+            "piezo_adc": 390,
+            "hx711_raw": 139000,
+            "distance_cm": 176.0,
+        }
+        n2_readings = {
+            "mq2_adc": 2540,
+            "temp_c": 30.9 if dht11_active else None,
+            "humidity_pct": 67.0 if dht11_active else None,
+        }
+
+    sim_scenario = f"whatif_{scenario.lower()}"
+    packets_spec = [
+        ("node_2", n2_readings, now),
+        ("node_1", n1_readings, now + timedelta(seconds=2)),
+    ]
+    created = []
+    for node_id, readings, ts in packets_spec:
+        rec, alert = process_telemetry_packet(
+            db=db,
+            node_id=node_id,
+            readings=readings,
+            timestamp=ts,
+            is_simulated=True,
+            scenario=sim_scenario,
+            org_id_override=current_user.org_id,
+        )
+        out = serialize_telemetry(rec)
+        created.append(out)
+        await ws_manager.broadcast({"type": "telemetry", "data": out}, org_id=rec.org_id)
+        if alert is not None:
+            await ws_manager.broadcast({"type": "alert", "data": serialize_alert(alert)}, org_id=rec.org_id)
+
+    record_audit(
+        db,
+        actor_username=current_user.username,
+        actor_role=current_user.role,
+        action="WHATIF_STRESS_TEST",
+        target=sim_scenario,
+        details=f"Executed isolated simulated What-If stress scenario {scenario}",
+        org_id=current_user.org_id,
+    )
+    return {
+        "scenario": scenario,
+        "is_simulated": True,
+        "generated": created,
+    }

@@ -236,6 +236,51 @@ def sync_once(
     return len(ids)
 
 
+def poll_and_ack_commands(
+    http_client,
+    cloud_url: str,
+    device_key: str,
+    executor=None,
+) -> list[dict]:
+    """Fetch pending downlink commands via X-Device-Key, execute locally, and acknowledge."""
+    if not device_key:
+        return []
+    headers = {"X-Device-Key": device_key}
+    resp = http_client.get(f"{cloud_url.rstrip('/')}/api/v1/devices/commands/pending", headers=headers)
+    if resp.status_code in (401, 403):
+        LOG.error("Downlink command poll rejected (HTTP %s); check CORE_CUTTERS_DEVICE_KEY.", resp.status_code)
+        return []
+    if not resp.is_success:
+        LOG.warning("Downlink command poll failed with HTTP %s.", resp.status_code)
+        return []
+
+    cmds = resp.json()
+    if not isinstance(cmds, list):
+        return []
+    acked: list[dict] = []
+    for cmd in cmds:
+        cmd_id = cmd.get("id")
+        if cmd_id is None:
+            continue
+        if executor is not None:
+            executor(cmd)
+        else:
+            LOG.info(
+                "Executing downlink relay command #%s [%s] for node=%s",
+                cmd_id,
+                cmd.get("command"),
+                cmd.get("node_id"),
+            )
+        ack_resp = http_client.post(
+            f"{cloud_url.rstrip('/')}/api/v1/devices/commands/{cmd_id}/ack",
+            headers=headers,
+            json={"status": "ACKED"},
+        )
+        if ack_resp.is_success:
+            acked.append(ack_resp.json())
+    return acked
+
+
 def run() -> None:
     try:
         import httpx
@@ -319,6 +364,8 @@ def run() -> None:
                 synced = sync_once(outbox, post_batch, config.batch_size)
                 if synced:
                     LOG.info("Synchronized %s buffered packet(s).", synced)
+                if config.device_key:
+                    poll_and_ack_commands(http, config.cloud_url, config.device_key)
                 now = time.monotonic()
                 if now - last_heartbeat >= config.heartbeat_interval_seconds:
                     heartbeat()

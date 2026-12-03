@@ -56,7 +56,7 @@ def test_ensemble_breakdown_audit_exports_and_ai_advisor(client):
     assert ai_resp.status_code == 200
     ai_data = ai_resp.json()
     assert ai_data["mode"] == "local_deterministic"
-    assert ai_data["provider"] == "Local diagnostic summary (no external AI service)"
+    assert ai_data["provider"] == "local_fallback"
     assert "SIMULATED" in ai_data["advisory"]
     assert len(ai_data["recommended_actions"]) >= 1
 

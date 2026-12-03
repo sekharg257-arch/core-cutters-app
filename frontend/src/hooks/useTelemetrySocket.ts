@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "../api/client";
+import { api, UnauthorizedError } from "../api/client";
 import type { AlertItem, TelemetryPacket, WsConnectionState } from "../types";
 
 interface UseTelemetrySocketOptions {
@@ -112,18 +112,32 @@ export function useTelemetrySocket({
             scheduleReconnect();
           }
         };
-      } catch {
+      } catch (err) {
+        if (err instanceof UnauthorizedError) {
+          cancelled = true;
+          clearTimers();
+          window.clearInterval(pollTimer);
+          return;
+        }
         scheduleReconnect();
       }
     };
 
-    void connect();
-
     const pollTimer = window.setInterval(() => {
+      if (cancelled) return;
       if (!ws || ws.readyState !== WebSocket.OPEN) {
-        onPollRef.current().catch(() => {});
+        onPollRef.current().catch((err) => {
+          if (err instanceof UnauthorizedError) {
+            cancelled = true;
+            clearTimers();
+            window.clearInterval(pollTimer);
+            ws?.close();
+          }
+        });
       }
     }, POLL_INTERVAL_MS);
+
+    void connect();
 
     return () => {
       cancelled = true;

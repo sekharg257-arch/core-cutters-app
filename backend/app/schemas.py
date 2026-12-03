@@ -129,6 +129,17 @@ class TelemetryIngestRequest(BaseModel):
     firmware_version: str | None = Field(default=None, max_length=32)
     readings: dict[str, Any]
 
+    @field_validator("timestamp")
+    @classmethod
+    def validate_optional_timestamp(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            raise ValueError("timestamp must include a timezone (UTC).")
+        if value.astimezone(timezone.utc).timestamp() > datetime.now(timezone.utc).timestamp() + 300:
+            raise ValueError("timestamp cannot be more than five minutes in the future.")
+        return value
+
 
 SensorStatusType = Literal[
     "GOOD", "DEGRADED", "FAULT", "STALE", "OFFLINE",
@@ -236,9 +247,11 @@ class TelemetryOut(BaseModel):
     message_id: str | None = None
     gateway_id: str | None = None
     timestamp: datetime
+    server_received_at: datetime | None = None
     is_simulated: bool
     scenario: str | None
     readings: dict[str, Any]
+    raw_units: dict[str, str] | None = None
     health: dict[str, Any]
     anomaly_score: float | None
     risk_level: str
@@ -277,6 +290,26 @@ class AlertOut(BaseModel):
     acknowledged_by: str | None
     acknowledged_at: datetime | None
     resolution_note: str | None
+    feedback_label: str | None = None
+
+
+class AlertFeedbackRequest(BaseModel):
+    label: Literal["CONFIRMED_HAZARD", "FALSE_ALARM"]
+    notes: str = Field(default="", max_length=500)
+
+
+class AlertFeedbackOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    org_id: int
+    alert_id: int
+    node_id: str
+    telemetry_id: int | None = None
+    label: str
+    submitted_by: str
+    notes: str
+    created_at: datetime
 
 
 class NodeConfigOut(BaseModel):

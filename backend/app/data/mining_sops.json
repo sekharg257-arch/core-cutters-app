@@ -1,0 +1,50 @@
+[
+  {
+    "id": "CMR-2017-R176",
+    "source": "Coal Mines Regulations (CMR) 2017 — Reg. 176",
+    "category": "Methane & Flammable Gas",
+    "title": "Withdrawal of Workers & Power Cutoff on Methane Exceedance",
+    "keywords": ["methane", "ch4", "mq4", "mq2", "lel", "gas", "power", "evacuation", "1.25"],
+    "content": "Under CMR 2017 Reg. 176, if inflammable gas (CH4) concentration exceeds 1.25% (25% LEL) in any working place or general body of air, electrical power to the affected district must be cut off immediately, workers must be withdrawn to fresh intake air, and entry is prohibited until ventilation restores levels below statutory limits."
+  },
+  {
+    "id": "CMR-2017-R153",
+    "source": "Coal Mines Regulations (CMR) 2017 — Reg. 153 & 166",
+    "category": "Air Quality & CO TLV",
+    "title": "Ventilation Standards, Oxygen Minimum & Carbon Monoxide TLV",
+    "keywords": ["co", "carbon monoxide", "mq135", "mq2", "ventilation", "airflow", "tlv", "ppm", "oxygen"],
+    "content": "CMR 2017 Reg. 153 & 166 require at least 19.0% oxygen, CO2 below 0.5%, and Carbon Monoxide (CO) kept below the 50 ppm statutory TLV (immediate warning action above 25 ppm). On sustained MQ-135/MQ-2 elevation, boost auxiliary booster fans and verify brattice/stopping integrity."
+  },
+  {
+    "id": "CMR-2017-R123",
+    "source": "Coal Mines Regulations (CMR) 2017 — Reg. 123 (SSR)",
+    "category": "Strata & Roof Control",
+    "title": "Systematic Support Rules (SSR), Roof Convergence & Bolting",
+    "keywords": ["roof", "sag", "subsidence", "distance", "ultrasonic", "hx711", "strain", "load", "bolting", "strata"],
+    "content": "Under CMR 2017 Reg. 123 Systematic Support Rules (SSR), roof convergence exceeding 5 mm/day or tell-tale/ultrasonic clearance reduction beyond 10 cm requires immediate installation of supplementary roof bolts or steel props, restriction of face advance, and inspection by the Overman/Assistant Manager."
+  },
+  {
+    "id": "DGMS-CIRC-2019-STRATA",
+    "source": "DGMS Technical Circular (Strata Monitoring)",
+    "category": "Predictive Subsidence & Tilt",
+    "title": "Accelerating Strata Deformation, Inverse-Velocity & Microseismic Precursors",
+    "keywords": ["fukuzono", "velocity", "tilt", "sw520d", "piezo", "vibration", "microseismic", "fft", "collapse", "critical"],
+    "content": "DGMS strata monitoring guidelines mandate continuous tracking of roof-bolt load-cell strain, tilt switches, and high-frequency microseismic acoustic emissions. Accelerating convergence (decreasing inverse-velocity 1/v) paired with high-frequency piezo bursts signals progressive roof-beam fracturing requiring immediate area barricading and evacuation."
+  },
+  {
+    "id": "DGMS-EVAC-SOP-01",
+    "source": "DGMS Emergency Response & Mine Rescue SOP",
+    "category": "Emergency Evacuation",
+    "title": "Level-3 Critical Alarm Evacuation & Refuge Protocol",
+    "keywords": ["critical", "evacuate", "evacuation", "route", "exit", "strobe", "alarm", "emergency", "surface"],
+    "content": "Upon a confirmed CRITICAL multi-domain alarm (gas + structural instability), activate audible/strobe evacuation beacons, route personnel along the lowest-risk intake airway toward the surface portal, isolate non-essential underground power relays, and conduct headcount verification at the surface muster station."
+  },
+  {
+    "id": "SOP-SENSOR-CALIB-02",
+    "source": "CORE CUTTERS Field Maintenance SOP",
+    "category": "Sensor Calibration & Drift",
+    "title": "Clean-Air Gas Baseline Zeroing, Load-Cell Tare & Piezo Cross-Check",
+    "keywords": ["calibration", "tare", "zero", "drift", "recalibration", "piezo_disconnected", "fault", "dht11"],
+    "content": "Re-zero MQ-4/MQ-135/MQ-2 clean-air ADC baselines and HX711 load-cell tare offsets after sensor replacement or whenever baseline drift exceeds statutory drift bands. Verify piezo wiring if IMU acceleration exceeds 0.15g while piezo_adc remains flat at zero."
+  }
+]

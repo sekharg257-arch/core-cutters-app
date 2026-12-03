@@ -31,17 +31,14 @@ class Settings(BaseSettings):
     ws_ticket_ttl_seconds: int = 30
     device_api_key: str = ""
     bootstrap_admin_username: str = ""
-    bootstrap_admin_password: str = Field(
-        default="",
-        validation_alias=AliasChoices(
-            "bootstrap_admin_password",
-            "BOOTSTRAP_ADMIN_PASSWORD",
-            "ADMIN_INITIAL_PASSWORD",
-        ),
-    )
+    bootstrap_admin_password: str = ""
+    admin_initial_password: str = ""
 
-    # Comma-separated CORS origins
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000"
+    # Comma-separated CORS origins (supports ALLOWED_ORIGINS or CORS_ORIGINS)
+    cors_origins: str = Field(
+        default="http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000",
+        validation_alias=AliasChoices("cors_origins", "ALLOWED_ORIGINS", "allowed_origins", "CORS_ORIGINS"),
+    )
 
     # Optional environment-level webhook & alert tuning
     alert_webhook_url: str = ""
@@ -49,6 +46,11 @@ class Settings(BaseSettings):
     alert_webhook_min_severity: str = "WARNING"
     alert_cooldown_seconds: int = 60
     alert_hysteresis_frames: int = 2
+
+    # Gemini AI Diagnostic Advisor
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
+    ai_diagnosis_cache_seconds: int = 30
 
     # Simulator defaults: false in production, true in local dev unless explicitly overridden
     sim_enabled_on_start: bool | None = None
@@ -58,6 +60,8 @@ class Settings(BaseSettings):
     def _apply_environment_defaults(self) -> "Settings":
         if self.sim_enabled_on_start is None:
             self.sim_enabled_on_start = self.environment.lower() != "production"
+        if not self.bootstrap_admin_password and self.admin_initial_password:
+            self.bootstrap_admin_password = self.admin_initial_password
         if self.bootstrap_admin_password and not self.bootstrap_admin_username:
             self.bootstrap_admin_username = "admin"
         return self
@@ -71,6 +75,8 @@ class Settings(BaseSettings):
             raise RuntimeError("Set a unique DEVICE_API_KEY of at least 32 characters in production.")
         if self.sim_enabled_on_start:
             raise RuntimeError("SIM_ENABLED_ON_START must be false in production.")
+        if "*" in self.cors_origin_list():
+            raise RuntimeError("ALLOWED_ORIGINS / CORS_ORIGINS cannot contain wildcard '*' in production.")
         if bool(self.bootstrap_admin_username) != bool(self.bootstrap_admin_password):
             raise RuntimeError("Set both bootstrap admin credentials or leave both empty.")
         if self.bootstrap_admin_username:

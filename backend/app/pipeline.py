@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+import hashlib
 import json
 from typing import Any
 
@@ -9,6 +10,7 @@ from fastapi import WebSocket
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from .ai_advisor import generate_ai_advisory
 from .config import get_settings
 from .ml_engine import analyze_telemetry
 from .models import (
@@ -27,6 +29,7 @@ from .sensor_health import (
     DEFAULT_THRESHOLDS,
     evaluate_sensor_health,
 )
+from .spatial_engine import evaluate_spatial_correlation
 from .simulator import TelemetrySimulator
 
 
@@ -60,7 +63,20 @@ ws_manager = ConnectionManager()
 simulator = TelemetrySimulator(seed=42)
 
 
+RAW_SENSOR_UNITS: dict[str, str] = {
+    "mq4_adc": "ADC",
+    "mq135_adc": "ADC",
+    "mq2_adc": "ADC",
+    "piezo_adc": "ADC",
+    "hx711_raw": "counts",
+    "distance_cm": "cm",
+    "temp_c": "degC",
+    "humidity_pct": "%",
+}
+
+
 def serialize_telemetry(row: TelemetryRecord) -> dict[str, Any]:
+    exp = json.loads(row.explainability_json)
     return {
         "id": row.id,
         "org_id": row.org_id,
@@ -69,13 +85,15 @@ def serialize_telemetry(row: TelemetryRecord) -> dict[str, Any]:
         "message_id": row.message_id,
         "gateway_id": row.gateway_id,
         "timestamp": row.timestamp.isoformat() if row.timestamp else None,
+        "server_received_at": row.server_received_at.isoformat() if getattr(row, "server_received_at", None) else None,
         "is_simulated": row.is_simulated,
         "scenario": row.scenario,
         "readings": json.loads(row.readings_json),
+        "raw_units": exp.get("raw_units", RAW_SENSOR_UNITS),
         "health": json.loads(row.health_json),
         "anomaly_score": row.anomaly_score,
         "risk_level": row.risk_level,
-        "explainability": json.loads(row.explainability_json),
+        "explainability": exp,
     }
 
 
@@ -145,6 +163,25 @@ def apply_calibration_offsets(
     return adjusted, applied
 
 
+GENESIS_AUDIT_HASH = "0" * 64
+
+
+def compute_audit_entry_hash(
+    prev_hash: str,
+    org_id: int,
+    timestamp: datetime,
+    actor_username: str,
+    action: str,
+    target: str,
+    details: str,
+) -> str:
+    """Compute canonical SHA-256 hash linking an audit record to its predecessor."""
+    ts_utc = timestamp.replace(tzinfo=timezone.utc) if timestamp.tzinfo is None else timestamp.astimezone(timezone.utc)
+    ts_str = ts_utc.strftime("%Y-%m-%dT%H:%M:%S")
+    payload = f"{prev_hash}|{org_id}|{ts_str}|{actor_username}|{action}|{target}|{details}"
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def record_audit(
     db: Session,
     actor_username: str,
@@ -154,15 +191,35 @@ def record_audit(
     details: str,
     org_id: int = 1,
 ) -> None:
-    """Persist an immutable operator/admin action into audit_logs."""
+    """Persist an immutable SHA-256 hash-chained operator/admin action into audit_logs."""
+    last_entry = (
+        db.query(AuditLog)
+        .filter(AuditLog.org_id == org_id)
+        .order_by(AuditLog.id.desc())
+        .first()
+    )
+    prev_hash = (last_entry.entry_hash if last_entry and last_entry.entry_hash else GENESIS_AUDIT_HASH)
+    ts = datetime.now(timezone.utc).replace(microsecond=0)
+    entry_hash = compute_audit_entry_hash(
+        prev_hash=prev_hash,
+        org_id=org_id,
+        timestamp=ts,
+        actor_username=actor_username,
+        action=action,
+        target=target,
+        details=details,
+    )
     db.add(
         AuditLog(
             org_id=org_id,
+            timestamp=ts,
             actor_username=actor_username,
             actor_role=actor_role,
             action=action,
             target=target,
             details=details,
+            prev_hash=prev_hash,
+            entry_hash=entry_hash,
         )
     )
     db.commit()
@@ -424,8 +481,56 @@ def process_telemetry_packet(
         peer_latest=peer_latest,
         thresholds=thresholds,
     )
+    server_received_at = now_override or datetime.now(timezone.utc)
+    ts_utc = ts.replace(tzinfo=timezone.utc) if ts.tzinfo is None else ts.astimezone(timezone.utc)
+    clock_skew_seconds = round((server_received_at - ts_utc).total_seconds(), 2)
+    explainability["raw_readings"] = dict(readings)
+    explainability["raw_units"] = dict(RAW_SENSOR_UNITS)
+    explainability["server_received_at"] = server_received_at.isoformat()
+    explainability["clock_skew_seconds"] = clock_skew_seconds
+    if abs(clock_skew_seconds) > 120.0:
+        explainability["clock_skew_warning"] = True
     if calibration_applied:
         explainability["calibration_applied"] = True
+
+    peer_window_rows = (
+        db.query(TelemetryRecord)
+        .filter(
+            TelemetryRecord.org_id == org_id,
+            TelemetryRecord.node_id != node_id,
+            TelemetryRecord.is_simulated == is_simulated,
+        )
+        .order_by(TelemetryRecord.timestamp.desc())
+        .limit(20)
+        .all()
+    )
+    spatial_corr = evaluate_spatial_correlation(
+        current_node_id=node_id,
+        current_risk_level=risk_level,
+        current_ts=ts,
+        peer_packets=[
+            {
+                "node_id": pr.node_id,
+                "risk_level": pr.risk_level,
+                "timestamp": pr.timestamp,
+            }
+            for pr in peer_window_rows
+        ],
+        window_seconds=60,
+    )
+    if spatial_corr.get("correlated"):
+        explainability["cross_node"] = {
+            **explainability.get("cross_node", {}),
+            **spatial_corr,
+        }
+    else:
+        explainability.setdefault("cross_node", {}).update(
+            {
+                "event_type": None,
+                "affected_nodes": spatial_corr.get("affected_nodes", []),
+                "window_seconds": 60,
+            }
+        )
 
     record = TelemetryRecord(
         org_id=org_id,
@@ -434,6 +539,7 @@ def process_telemetry_packet(
         message_id=message_id,
         gateway_id=gateway_id,
         timestamp=ts,
+        server_received_at=server_received_at,
         is_simulated=is_simulated,
         scenario=scenario,
         readings_json=json.dumps(processed_readings),
@@ -607,6 +713,35 @@ def seed_database(
                 )
 
 
+async def enrich_alert_with_ai_diagnosis(
+    db: Session,
+    record: TelemetryRecord,
+    alert: AlertRecord,
+) -> None:
+    """When GEMINI_API_KEY is configured, populate 30s cached AI diagnosis on alert creation."""
+    if alert.severity not in ("WARNING", "CRITICAL"):
+        return
+    if not get_settings().gemini_api_key.strip():
+        return
+    recent_rows = (
+        db.query(TelemetryRecord)
+        .filter(
+            TelemetryRecord.org_id == record.org_id,
+            TelemetryRecord.node_id == record.node_id,
+        )
+        .order_by(TelemetryRecord.timestamp.desc(), TelemetryRecord.id.desc())
+        .limit(10)
+        .all()
+    )
+    recent_packets = [serialize_telemetry(r) for r in reversed(recent_rows)]
+    await generate_ai_advisory(
+        node_id=record.node_id,
+        packet=serialize_telemetry(record),
+        recent_packets=recent_packets,
+        org_id=record.org_id,
+    )
+
+
 async def run_simulator_loop(session_factory) -> None:
     """Background task generating simulated packets while simulator.running is True."""
     while True:
@@ -651,6 +786,7 @@ async def run_simulator_loop(session_factory) -> None:
                             org_id=rec.org_id,
                             metric_key=_primary_metric_key(json.loads(rec.explainability_json)),
                         )
+                        await enrich_alert_with_ai_diagnosis(db, rec, alert)
             finally:
                 db.close()
         except asyncio.CancelledError:

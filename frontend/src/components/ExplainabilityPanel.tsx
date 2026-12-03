@@ -39,8 +39,12 @@ export function ExplainabilityPanel({
   const breakdown = exp.detector_breakdown;
   const domainRisk = exp.domain_risk_index;
   const modelName = exp.model_name ?? exp.model;
-  const modelVersion = exp.model_version ?? "2.1.0";
+  const modelVersion = exp.model_version ?? "3.0.0";
   const confidence = exp.confidence;
+  const rfProb = exp.rf_probability;
+  const rfClass = exp.rf_predicted_class ?? primary.risk_level;
+  const unsupScore = exp.anomaly_score ?? primary.anomaly_score ?? 0;
+  const fusedScore = exp.fused_risk_score ?? primary.anomaly_score ?? 0;
 
   return (
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
@@ -60,10 +64,18 @@ export function ExplainabilityPanel({
                   Confidence: {confidence.toFixed(1)}%
                 </span>
               )}
+              {exp.training_accuracy !== undefined && exp.training_accuracy !== null && (
+                <span className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-400 border border-sky-500/30 font-mono text-[11px] font-semibold">
+                  RF Train Acc: {(exp.training_accuracy * 100).toFixed(1)}%
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {modelName} • Primary Focus: {primary.node_id.toUpperCase()}
               {exp.calibration_applied ? " • Baseline Calibrated" : ""}
+              {exp.noise_filtered_channels && exp.noise_filtered_channels.length > 0
+                ? ` • Denoised: ${exp.noise_filtered_channels.join(", ")}`
+                : ""}
             </p>
           </div>
         </div>
@@ -71,6 +83,26 @@ export function ExplainabilityPanel({
       </div>
 
       <p className="text-sm font-medium mb-4">{exp.summary}</p>
+
+      {rfProb !== undefined && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4 text-xs">
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+            <div className="text-[11px] uppercase text-slate-500">Supervised RF Hazard Prob</div>
+            <div className="text-base font-bold font-mono mt-0.5">
+              {(rfProb * 100).toFixed(1)}%{" "}
+              <span className="text-xs font-semibold text-indigo-500">({rfClass})</span>
+            </div>
+          </div>
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+            <div className="text-[11px] uppercase text-slate-500">Unsupervised Anomaly Score</div>
+            <div className="text-base font-bold font-mono mt-0.5">{unsupScore.toFixed(1)} / 100</div>
+          </div>
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+            <div className="text-[11px] uppercase text-slate-500">Fused Hybrid Risk Score</div>
+            <div className="text-base font-bold font-mono mt-0.5">{fusedScore.toFixed(1)} / 100</div>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-2.5">
@@ -96,6 +128,46 @@ export function ExplainabilityPanel({
             ))
           )}
 
+          {exp.feature_attributions && exp.feature_attributions.length > 0 && (
+            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2">
+              <h4 className="text-xs font-semibold">Tree Feature Attribution (Signed Impact %)</h4>
+              {exp.feature_attributions.map((attr) => {
+                const pos = attr.impact_pct >= 0;
+                const widthPct = Math.min(100, Math.abs(attr.impact_pct));
+                return (
+                  <div key={attr.feature}>
+                    <div className="flex justify-between text-[11px] mb-0.5">
+                      <span className="text-slate-600 dark:text-slate-300 font-mono">{attr.feature}</span>
+                      <span className={`font-mono font-semibold ${pos ? "text-rose-500" : "text-emerald-500"}`}>
+                        {pos ? "+" : ""}
+                        {attr.impact_pct.toFixed(1)}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${pos ? "bg-rose-500" : "bg-emerald-500"}`}
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {exp.microseismic_fft?.available && (
+            <div
+              className={`p-2.5 rounded-lg border text-xs ${
+                exp.microseismic_fft.microfracture_flag
+                  ? "bg-rose-500/10 border-rose-500/30 text-rose-400"
+                  : "bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 text-slate-500"
+              }`}
+            >
+              <span className="font-semibold">Piezo FFT Spectrum:</span>{" "}
+              {exp.microseismic_fft.summary}
+            </div>
+          )}
+
           {exp.temporal_alerts && exp.temporal_alerts.length > 0 && (
             <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs space-y-1">
               <div className="flex items-center gap-1.5 font-semibold text-amber-500">
@@ -114,7 +186,10 @@ export function ExplainabilityPanel({
         <div className="space-y-3">
           {breakdown && (
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2">
-              <h4 className="text-xs font-semibold">Ensemble Detector Breakdown (0–100)</h4>
+              <h4 className="text-xs font-semibold">Hybrid Detector Breakdown (0–100)</h4>
+              {exp.rf_hazard_score !== undefined && (
+                <MeterBar label="Random Forest (Supervised Hazard)" value={exp.rf_hazard_score} />
+              )}
               <MeterBar label="Isolation Forest (Path Anomaly)" value={breakdown.isolation_forest} />
               <MeterBar label="PCA Correlation Residual" value={breakdown.pca_residual} />
               <MeterBar label="Temporal Rate-of-Change" value={breakdown.temporal_roc} />

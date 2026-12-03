@@ -21,12 +21,15 @@ _ADD_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("packet_seq", "INTEGER"),
         ("message_id", "VARCHAR(64)"),
         ("gateway_id", "VARCHAR(64)"),
+        ("server_received_at", "DATETIME"),
     ],
     "alert_records": [
         ("org_id", "INTEGER NOT NULL DEFAULT 1"),
     ],
     "audit_logs": [
         ("org_id", "INTEGER NOT NULL DEFAULT 1"),
+        ("prev_hash", "VARCHAR(64)"),
+        ("entry_hash", "VARCHAR(64)"),
     ],
 }
 

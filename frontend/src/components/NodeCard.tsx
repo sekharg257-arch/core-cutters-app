@@ -1,4 +1,4 @@
-import { Cpu, Volume2, Lightbulb } from "lucide-react";
+import { CheckCircle2, Clock, Cpu, FlaskConical, Lightbulb, Volume2, WifiOff } from "lucide-react";
 import type { DeviceStatusItem, NodeConfigItem, SensorHealthStatus, TelemetryPacket } from "../types";
 import { HealthBadge, RiskBadge } from "./StatusBadge";
 
@@ -94,24 +94,31 @@ export function NodeCard({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {packet?.is_simulated && (
-            <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/15 text-amber-500 border border-amber-500/30">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/15 text-amber-500 border border-amber-500/30">
+              <FlaskConical className="w-3 h-3 shrink-0" />
               SIMULATED
             </span>
           )}
           {deviceStatus && (
-            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
+            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold border ${
               deviceStatus.status === "ONLINE"
                 ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/30"
                 : "bg-slate-500/15 text-slate-500 border-slate-500/30"
             }`}>
+              {deviceStatus.status === "ONLINE" ? (
+                <CheckCircle2 className="w-3 h-3 shrink-0" />
+              ) : (
+                <WifiOff className="w-3 h-3 shrink-0" />
+              )}
               DEVICE {deviceStatus.status}
             </span>
           )}
           {packet && !dataIsStale && <RiskBadge level={packet.risk_level} />}
           {dataIsStale && (
-            <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-orange-500/15 text-orange-500 border border-orange-500/30">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-orange-500/15 text-orange-500 border border-orange-500/30">
+              <Clock className="w-3 h-3 shrink-0" />
               STALE DATA — NOT LIVE
             </span>
           )}

@@ -16,7 +16,7 @@ export function LoginPage({
   initialMode?: "login" | "register";
   onBackToLanding?: () => void;
 }) {
-  const { login, register } = useAuth();
+  const { login, register, sessionMessage, clearSessionMessage } = useAuth();
   const [mode, setMode] = useState<"login" | "register" | "forgot">(initialMode);
 
   // Login fields
@@ -53,6 +53,7 @@ export function LoginPage({
     e.preventDefault();
     setError(null);
     setInfoMsg(null);
+    clearSessionMessage();
     if (!identifier.trim() || !password) {
       setError("Enter your email, username, or 8-character user ID and password.");
       return;
@@ -202,6 +203,11 @@ export function LoginPage({
           </button>
         </div>
 
+        {sessionMessage && !error && (
+          <div className="p-3 rounded-lg bg-amber-500/15 border border-amber-500/30 text-xs text-amber-600 dark:text-amber-300 font-medium">
+            {sessionMessage}
+          </div>
+        )}
         {error && (
           <div className="p-3 rounded-lg bg-rose-500/15 border border-rose-500/30 text-xs text-rose-500">
             {error}

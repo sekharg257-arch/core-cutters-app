@@ -2,13 +2,18 @@ export type RoleType = "admin" | "operator" | "viewer";
 export type RiskLevel = "SAFE" | "WARNING" | "CRITICAL" | "INSUFFICIENT_DATA";
 export type SensorHealthStatus =
   | "GOOD"
+  | "ONLINE"
   | "DEGRADED"
   | "SENSOR_OFFLINE"
   | "STALE"
   | "FAULT"
   | "OFFLINE"
   | "NOT_INSTALLED"
-  | "NOT_CALIBRATED";
+  | "NOT_CALIBRATED"
+  | "CALIBRATION_REQUIRED"
+  | "RECALIBRATION_DUE"
+  | "INVALID_DATA"
+  | "PIEZO_DISCONNECTED";
 export type ScenarioType =
   | "normal"
   | "gas_spike"
@@ -74,7 +79,23 @@ export interface ExplainabilityData {
   model: string;
   model_name?: string;
   model_version?: string;
+  training_accuracy?: number;
   confidence?: number;
+  rf_probability?: number;
+  rf_hazard_score?: number;
+  rf_predicted_class?: RiskLevel;
+  rf_class_probabilities?: Record<string, number>;
+  anomaly_score?: number;
+  fused_risk_score?: number;
+  noise_filtered_channels?: string[];
+  feature_attributions?: { feature: string; label: string; impact_pct: number }[];
+  microseismic_fft?: {
+    available: boolean;
+    dominant_freq_hz: number;
+    high_freq_energy_ratio: number;
+    microfracture_flag: boolean;
+    summary: string;
+  };
   calibration_applied?: boolean;
   downsampled_bucket?: string;
   sample_count?: number;
@@ -148,6 +169,29 @@ export interface AlertItem {
   acknowledged_by: string | null;
   acknowledged_at: string | null;
   resolution_note: string | null;
+  feedback_label?: "CONFIRMED_HAZARD" | "FALSE_ALARM" | null;
+}
+
+export interface ForecastPoint {
+  step_min: number;
+  timestamp: string;
+  predicted: number;
+  lower: number;
+  upper: number;
+  mq4_adc?: number;
+  mq2_adc?: number;
+  distance_cm?: number;
+  hx711_raw?: number;
+}
+
+export interface ForecastResponse {
+  available: boolean;
+  node_id: string;
+  horizon_minutes?: number;
+  conformal_radius?: number;
+  points: ForecastPoint[];
+  estimated_time_to_critical_min: number | null;
+  fukuzono_driver: string | null;
 }
 
 export interface NodeConfigItem {

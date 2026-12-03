@@ -52,7 +52,7 @@ def test_node_calibration_offsets_preprocessing_and_ml_transparency(client):
     latest_before = client.get("/api/v1/telemetry/latest?mode=live", headers=viewer_hdrs).json()["node_1"]
     exp = latest_before["explainability"]
     assert exp["model_name"]
-    assert exp["model_version"] == "2.1.0"
+    assert exp["model_version"] == "3.0.0"
     assert isinstance(exp["confidence"], float)
     assert exp["confidence"] > 0.0
 

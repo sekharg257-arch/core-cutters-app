@@ -47,7 +47,7 @@ class SimpleRateLimiter:
         self._hits.clear()
 
 
-login_rate_limiter = SimpleRateLimiter(max_requests=20, window_seconds=60)
+login_rate_limiter = SimpleRateLimiter(max_requests=10, window_seconds=60)
 ingest_rate_limiter = SimpleRateLimiter(max_requests=240, window_seconds=60)
 
 
@@ -154,7 +154,8 @@ def verify_device_key(
 ) -> DeviceKeyContext:
     """Authenticate hardware ESP32 / Raspberry Pi gateway ingestion requests via X-Device-Key only."""
     client_ip = request.client.host if request.client else "unknown"
-    ingest_rate_limiter.check(client_ip)
+    rate_key = f"key:{hash_api_key(x_device_key)[:16]}" if x_device_key else f"ip:{client_ip}"
+    ingest_rate_limiter.check(rate_key)
     if not x_device_key:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

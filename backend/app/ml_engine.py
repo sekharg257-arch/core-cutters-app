@@ -1,15 +1,45 @@
-"""Multi-sensor anomaly ensemble, temporal rate-of-change, cross-node fusion, and explainability."""
+"""Hybrid ML anomaly engine: signal denoising, supervised Random Forest + IsolationForest/PCA/Z."""
 
+from functools import lru_cache
+import json
 import math
+from pathlib import Path
 from typing import Any
 
+import joblib
 import numpy as np
+
+from .forecaster import analyze_piezo_fft
+from .rf_forest import predict_forest_proba
 
 
 MIN_BASELINE_SAMPLES = 10
-MODEL_NAME = "CoreCutters Multi-Detector Ensemble (IsolationForest + PCA + Temporal Z)"
-MODEL_VERSION = "2.1.0"
+MODEL_NAME = "Hybrid RF + IsolationForest"
+MODEL_VERSION = "3.0.0"
 DISCLAIMER = "Early-warning anomaly indicator only; does not predict exact mine-collapse timing."
+ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
+
+
+@lru_cache(maxsize=1)
+def _load_rf_bundle() -> dict[str, Any] | None:
+    model_path = ARTIFACTS_DIR / "rf_mine_model.joblib"
+    if not model_path.is_file():
+        return None
+    try:
+        return joblib.load(model_path)
+    except Exception:
+        return None
+
+
+@lru_cache(maxsize=1)
+def get_model_metrics() -> dict[str, Any]:
+    metrics_path = ARTIFACTS_DIR / "model_metrics.json"
+    if not metrics_path.is_file():
+        return {}
+    try:
+        return json.loads(metrics_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
 
 FEATURE_LABELS: dict[str, tuple[str, str]] = {
     "mq4_adc": ("MQ-4 Methane ADC", "gas"),
@@ -254,6 +284,198 @@ def _temporal_rate_score(
     return score, rapid_notes[:3]
 
 
+def _denoise_features(
+    current_feats: dict[str, float],
+    per_feature_history: dict[str, list[float]],
+    tilt_triggered: bool,
+) -> tuple[dict[str, float], list[str]]:
+    """
+    Lightweight per-node signal smoothing (rolling median + EMA).
+    Damps isolated single-frame ADC noise spikes on multi-channel nodes without
+    masking multi-domain hazards, tilt switches, or sustained >=2-frame anomalies.
+    """
+    if tilt_triggered or len(current_feats) < 2:
+        # Single-channel or tilt-triggered: gentle EMA preserves rapid real spikes
+        smoothed: dict[str, float] = {}
+        for k, val in current_feats.items():
+            hist = per_feature_history.get(k, [])
+            if len(hist) >= 2:
+                ema = hist[-1]
+                for v in hist[-4:]:
+                    ema = 0.65 * v + 0.35 * ema
+                smoothed[k] = 0.85 * val + 0.15 * ema
+            else:
+                smoothed[k] = val
+        return smoothed, []
+
+    # Check how many channels exceed 3.0 sigma on the current frame vs previous frame
+    curr_elevated: list[str] = []
+    prev_elevated: set[str] = set()
+    for k, val in current_feats.items():
+        hist = per_feature_history.get(k, [])
+        if len(hist) < 3:
+            continue
+        z_curr, _ = _robust_z_score(val, hist)
+        if z_curr is None or abs(z_curr) >= 3.0:
+            curr_elevated.append(k)
+        if len(hist) >= 4:
+            z_prev, _ = _robust_z_score(hist[-1], hist[:-1])
+            if z_prev is None or abs(z_prev) >= 2.5:
+                prev_elevated.add(k)
+
+    # Isolated single-frame transient spike on 1 channel while all others are nominal
+    isolated_transient = (
+        len(current_feats) >= 3
+        and len(curr_elevated) == 1
+        and curr_elevated[0] not in prev_elevated
+    )
+
+    smoothed_feats: dict[str, float] = {}
+    filtered_channels: list[str] = []
+    for k, val in current_feats.items():
+        hist = per_feature_history.get(k, [])
+        if len(hist) < 2:
+            smoothed_feats[k] = val
+            continue
+        roll_med = float(np.median([hist[-2], hist[-1], val]))
+        ema = hist[-1]
+        for v in hist[-4:]:
+            ema = 0.60 * v + 0.40 * ema
+        ema = 0.60 * val + 0.40 * ema
+
+        if isolated_transient and k == curr_elevated[0]:
+            smoothed_feats[k] = roll_med
+            filtered_channels.append(k)
+        else:
+            smoothed_feats[k] = 0.85 * val + 0.15 * ema
+
+    return smoothed_feats, filtered_channels
+
+
+def _score_random_forest(
+    feats: dict[str, float],
+    per_feature_history: dict[str, list[float]],
+) -> dict[str, Any]:
+    """Evaluate the supervised Random Forest model on the 10-channel feature vector."""
+    bundle = _load_rf_bundle()
+    if bundle is None:
+        return {
+            "available": False,
+            "rf_probability": 0.0,
+            "rf_hazard_score": 0.0,
+            "rf_predicted_class": "SAFE",
+            "rf_class_probabilities": {"SAFE": 1.0, "WARNING": 0.0, "CRITICAL": 0.0},
+        }
+
+    feat_names = bundle["feature_names"]
+    defaults = bundle["neutral_defaults"]
+    classes = bundle["classes"]
+
+    row = []
+    for name in feat_names:
+        if name in feats:
+            row.append(float(feats[name]))
+        elif name in per_feature_history and per_feature_history[name]:
+            row.append(float(np.median(per_feature_history[name])))
+        else:
+            row.append(float(defaults.get(name, 0.0)))
+
+    X_rf = np.asarray([row], dtype=float)
+    probs = predict_forest_proba(bundle["trees"], X_rf)[0]
+    class_probs = {
+        str(cls): round(float(p), 4)
+        for cls, p in zip(classes, probs)
+    }
+    for cls in ("SAFE", "WARNING", "CRITICAL"):
+        class_probs.setdefault(cls, 0.0)
+
+    pred_class = max(class_probs.items(), key=lambda item: item[1])[0]
+    hazard_prob = round(min(1.0, class_probs["WARNING"] + class_probs["CRITICAL"]), 4)
+    rf_hazard_score = round(min(100.0, 100.0 * (0.55 * class_probs["WARNING"] + 1.0 * class_probs["CRITICAL"])), 2)
+    return {
+        "available": True,
+        "rf_probability": hazard_prob,
+        "rf_hazard_score": rf_hazard_score,
+        "rf_predicted_class": pred_class,
+        "rf_class_probabilities": class_probs,
+        "rf_input_row": row,
+    }
+
+
+def _compute_feature_attributions(
+    bundle: dict[str, Any] | None,
+    rf_out: dict[str, Any],
+    common_keys: list[str],
+    denoised_feats: dict[str, float],
+    per_feature_history: dict[str, list[float]],
+    contributors: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Compute signed percentage contribution per sensor channel via baseline perturbation."""
+    if bundle is not None and rf_out.get("available") and "rf_input_row" in rf_out:
+        feat_names: list[str] = bundle["feature_names"]
+        defaults: dict[str, float] = bundle["neutral_defaults"]
+        classes: list[str] = bundle["classes"]
+        base_row = list(rf_out["rf_input_row"])
+        base_prob = float(rf_out["rf_probability"])
+
+        baseline_vals: dict[str, float] = {}
+        for name in feat_names:
+            if name in per_feature_history and per_feature_history[name]:
+                baseline_vals[name] = float(np.median(per_feature_history[name]))
+            else:
+                baseline_vals[name] = float(defaults.get(name, 0.0))
+
+        raw_deltas: list[tuple[str, float]] = []
+        for idx, name in enumerate(feat_names):
+            if name not in common_keys:
+                continue
+            perturbed = list(base_row)
+            perturbed[idx] = baseline_vals[name]
+            probs = predict_forest_proba(bundle["trees"], np.asarray([perturbed], dtype=float))[0]
+            p_map = {str(c): float(p) for c, p in zip(classes, probs)}
+            p_haz = p_map.get("WARNING", 0.0) + p_map.get("CRITICAL", 0.0)
+            raw_deltas.append((name, base_prob - p_haz))
+
+        total_abs = sum(abs(d) for _, d in raw_deltas)
+        if total_abs > 1e-6:
+            attrs = [
+                {
+                    "feature": name,
+                    "label": FEATURE_LABELS.get(name, (name, "environment"))[0],
+                    "impact_pct": round((delta / total_abs) * 100.0, 1),
+                }
+                for name, delta in raw_deltas
+                if abs(delta) > 1e-6
+            ]
+            attrs.sort(key=lambda item: abs(item["impact_pct"]), reverse=True)
+            if attrs:
+                return attrs[:6]
+
+    # Fallback attribution from statistical z-scores when RF delta is flat
+    z_total = sum(c["abs_z"] for c in contributors if c["feature"] != "sw520d_tilt")
+    if z_total <= 1e-6:
+        return [
+            {
+                "feature": k,
+                "label": FEATURE_LABELS.get(k, (k, "environment"))[0],
+                "impact_pct": 0.0,
+            }
+            for k in common_keys[:4]
+        ]
+    attrs = []
+    for c in contributors:
+        if c["feature"] == "sw520d_tilt":
+            continue
+        sign = 1.0 if (c["z_score"] is None or c["z_score"] >= 0) else -1.0
+        # For distance_cm dropping (roof sag), negative delta increases hazard -> positive impact
+        if c["feature"] == "distance_cm" and c["z_score"] is not None and c["z_score"] < 0:
+            sign = 1.0
+        pct = round(sign * (c["abs_z"] / z_total) * 100.0, 1)
+        attrs.append({"feature": c["feature"], "label": c["label"], "impact_pct": pct})
+    attrs.sort(key=lambda item: abs(item["impact_pct"]), reverse=True)
+    return attrs[:6]
+
+
 def analyze_telemetry(
     node_id: str,
     readings: dict[str, Any],
@@ -282,6 +504,9 @@ def analyze_telemetry(
         name for name, info in sensors_health.items() if info.get("status") == "SENSOR_OFFLINE"
     ]
 
+    metrics = get_model_metrics()
+    training_accuracy = metrics.get("accuracy")
+
     if not current_feats:
         return (
             None,
@@ -290,12 +515,24 @@ def analyze_telemetry(
                 "model": MODEL_NAME,
                 "model_name": MODEL_NAME,
                 "model_version": MODEL_VERSION,
+                "training_accuracy": training_accuracy,
                 "confidence": 0.0,
+                "rf_probability": 0.0,
+                "rf_hazard_score": 0.0,
+                "rf_predicted_class": "SAFE",
+                "rf_class_probabilities": {"SAFE": 1.0, "WARNING": 0.0, "CRITICAL": 0.0},
+                "anomaly_score": 0.0,
+                "fused_risk_score": 0.0,
+                "noise_filtered_channels": [],
                 "summary": "No active healthy numeric channels available to score.",
                 "top_contributors": [],
                 "domain_scores": {"gas": 0.0, "structural": 0.0, "environment": 0.0},
                 "domain_risk_index": {"gas": 0.0, "structural": 0.0, "environment": 0.0},
-                "detector_breakdown": {"isolation_forest": 0.0, "pca_residual": 0.0, "temporal_roc": 0.0},
+                "detector_breakdown": {
+                    "isolation_forest": 0.0,
+                    "pca_residual": 0.0,
+                    "temporal_roc": 0.0,
+                },
                 "temporal_alerts": [],
                 "cross_node": {"correlated": False, "summary": "Insufficient channels"},
                 "fault_sensors": fault_sensors,
@@ -329,12 +566,24 @@ def analyze_telemetry(
                 "model": MODEL_NAME,
                 "model_name": MODEL_NAME,
                 "model_version": MODEL_VERSION,
+                "training_accuracy": training_accuracy,
                 "confidence": warmup_conf,
+                "rf_probability": 0.0,
+                "rf_hazard_score": 0.0,
+                "rf_predicted_class": "SAFE",
+                "rf_class_probabilities": {"SAFE": 1.0, "WARNING": 0.0, "CRITICAL": 0.0},
+                "anomaly_score": 0.0,
+                "fused_risk_score": 0.0,
+                "noise_filtered_channels": [],
                 "summary": f"Collecting baseline history ({len(matrix_rows)}/{MIN_BASELINE_SAMPLES} samples).",
                 "top_contributors": [],
                 "domain_scores": {"gas": 0.0, "structural": 0.0, "environment": 0.0},
                 "domain_risk_index": {"gas": 0.0, "structural": 0.0, "environment": 0.0},
-                "detector_breakdown": {"isolation_forest": 0.0, "pca_residual": 0.0, "temporal_roc": 0.0},
+                "detector_breakdown": {
+                    "isolation_forest": 0.0,
+                    "pca_residual": 0.0,
+                    "temporal_roc": 0.0,
+                },
                 "temporal_alerts": [],
                 "cross_node": {"correlated": False, "summary": "Baseline warming up"},
                 "fault_sensors": fault_sensors,
@@ -343,18 +592,23 @@ def analyze_telemetry(
             },
         )
 
+    denoised_feats, noise_filtered_channels = _denoise_features(
+        current_feats, per_feature_history, tilt_triggered
+    )
+
     X_train = np.asarray(matrix_rows, dtype=float)
-    x_curr = np.asarray([current_feats[k] for k in common_keys], dtype=float)
+    x_curr = np.asarray([denoised_feats[k] for k in common_keys], dtype=float)
 
     iso_score = _isolation_forest_score(X_train, x_curr)
     pca_score = _pca_correlation_residual_score(X_train, x_curr)
-    roc_score, temporal_notes = _temporal_rate_score(current_feats, per_feature_history)
+    roc_score, temporal_notes = _temporal_rate_score(denoised_feats, per_feature_history)
+    rf_out = _score_random_forest(denoised_feats, per_feature_history)
 
     contributors: list[dict[str, Any]] = []
     domain_max: dict[str, float] = {"gas": 0.0, "structural": 0.0, "environment": 0.0}
 
     for k in common_keys:
-        val = current_feats[k]
+        val = denoised_feats[k]
         z, median = _robust_z_score(val, per_feature_history[k])
         label, domain = FEATURE_LABELS.get(k, (k, "environment"))
         if z is None:
@@ -395,7 +649,15 @@ def analyze_telemetry(
 
     z_component = min(100.0, (max_z / crit_z) * 85.0)
     ensemble_raw = 0.40 * iso_score + 0.20 * pca_score + 0.15 * roc_score + 0.25 * z_component
-    combined_score = round(min(100.0, max(z_component, ensemble_raw)), 2)
+    unsupervised_score = round(min(100.0, max(z_component, ensemble_raw)), 2)
+
+    if rf_out["available"]:
+        rf_hazard_score = float(rf_out["rf_hazard_score"])
+        fused_risk_score = round(
+            min(100.0, 0.42 * rf_hazard_score + 0.58 * unsupervised_score), 2
+        )
+    else:
+        fused_risk_score = unsupervised_score
 
     domain_risk_index = {
         k: round(min(100.0, (v / crit_z) * 90.0), 1) for k, v in domain_max.items()
@@ -406,7 +668,7 @@ def analyze_telemetry(
     if peer_latest:
         peer_risk = peer_latest.get("risk_level")
         peer_mq2 = _to_float(peer_latest.get("readings", {}).get("mq2_adc"))
-        curr_mq2 = current_feats.get("mq2_adc")
+        curr_mq2 = denoised_feats.get("mq2_adc")
         if peer_risk in ("WARNING", "CRITICAL") and max_z >= warn_z:
             cross_correlated = True
             cross_summary = f"Multi-node anomaly: peer {peer_latest.get('node_id')} is also {peer_risk}"
@@ -417,18 +679,32 @@ def analyze_telemetry(
     elevated_domains = sum(1 for val in domain_max.values() if val >= warn_z)
     if (
         max_z >= crit_z
-        or combined_score >= crit_score
+        or fused_risk_score >= crit_score
+        or unsupervised_score >= crit_score
+        or (rf_out["available"] and rf_out["rf_predicted_class"] == "CRITICAL" and rf_out["rf_class_probabilities"]["CRITICAL"] >= 0.70 and max_z >= warn_z)
         or (elevated_domains >= 2 and max_z >= warn_z)
-        or (cross_correlated and combined_score >= warn_score)
+        or (cross_correlated and fused_risk_score >= warn_score)
     ):
         risk_level = "CRITICAL"
-    elif max_z >= warn_z or combined_score >= warn_score or tilt_triggered or fault_sensors:
+    elif (
+        max_z >= warn_z
+        or fused_risk_score >= warn_score
+        or unsupervised_score >= warn_score
+        or tilt_triggered
+        or fault_sensors
+    ):
         risk_level = "WARNING"
     else:
         risk_level = "SAFE"
 
     if risk_level == "SAFE":
-        headline = "All active channels within learned baseline envelope."
+        if noise_filtered_channels:
+            headline = (
+                f"Single-frame ADC spike smoothed on {', '.join(noise_filtered_channels)}; "
+                "all channels within envelope."
+            )
+        else:
+            headline = "All active channels within learned baseline envelope."
     else:
         top_reason = contributors[0]["summary"] if contributors else "Sensor fault detected"
         if fault_sensors and max_z < warn_z:
@@ -439,15 +715,44 @@ def analyze_telemetry(
     sample_factor = min(1.0, len(matrix_rows) / 30.0)
     total_tracked = max(1, len(sensors_health) - len(offline_sensors))
     healthy_ratio = max(0.2, 1.0 - (len(fault_sensors) / total_tracked))
-    detector_spread = float(np.std([iso_score, pca_score, z_component]))
+    scores_for_spread = [iso_score, pca_score, z_component]
+    if rf_out["available"]:
+        scores_for_spread.append(float(rf_out["rf_hazard_score"]))
+    detector_spread = float(np.std(scores_for_spread))
     agreement_factor = max(0.55, 1.0 - (detector_spread / 100.0))
-    confidence_pct = round(min(99.5, max(35.0, 100.0 * (0.5 * sample_factor + 0.3 * healthy_ratio + 0.2 * agreement_factor))), 1)
+    confidence_pct = round(
+        min(99.5, max(35.0, 100.0 * (0.45 * sample_factor + 0.30 * healthy_ratio + 0.25 * agreement_factor))),
+        1,
+    )
+
+    feature_attributions = _compute_feature_attributions(
+        _load_rf_bundle(),
+        rf_out,
+        common_keys,
+        denoised_feats,
+        per_feature_history,
+        contributors,
+    )
+    piezo_window = per_feature_history.get("piezo_adc", [])
+    if "piezo_adc" in denoised_feats:
+        piezo_window = [*piezo_window, denoised_feats["piezo_adc"]]
+    microseismic_fft = analyze_piezo_fft(piezo_window)
 
     explainability = {
         "model": MODEL_NAME,
         "model_name": MODEL_NAME,
         "model_version": MODEL_VERSION,
+        "training_accuracy": training_accuracy,
         "confidence": confidence_pct,
+        "rf_probability": rf_out["rf_probability"],
+        "rf_hazard_score": round(float(rf_out["rf_hazard_score"]), 1),
+        "rf_predicted_class": rf_out["rf_predicted_class"],
+        "rf_class_probabilities": rf_out["rf_class_probabilities"],
+        "anomaly_score": unsupervised_score,
+        "fused_risk_score": fused_risk_score,
+        "noise_filtered_channels": noise_filtered_channels,
+        "feature_attributions": feature_attributions,
+        "microseismic_fft": microseismic_fft,
         "summary": headline,
         "top_contributors": contributors[:4],
         "domain_scores": {k: round(v, 2) for k, v in domain_max.items()},
@@ -467,4 +772,4 @@ def analyze_telemetry(
         "baseline_samples": len(matrix_rows),
         "disclaimer": DISCLAIMER,
     }
-    return combined_score, risk_level, explainability
+    return fused_risk_score, risk_level, explainability

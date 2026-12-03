@@ -112,6 +112,7 @@ class TelemetryRecord(Base):
     message_id = Column(String(64), nullable=True, unique=True, index=True)
     gateway_id = Column(String(64), nullable=True, index=True)
     timestamp = Column(DateTime(timezone=True), nullable=False, index=True, default=utc_now)
+    server_received_at = Column(DateTime(timezone=True), nullable=True, default=utc_now)
     is_simulated = Column(Boolean, nullable=False, default=False, index=True)
     scenario = Column(String(48), nullable=True)
     readings_json = Column(Text, nullable=False)
@@ -172,6 +173,36 @@ class AlertRecord(Base):
     resolution_note = Column(Text, nullable=True)
 
 
+class AlertFeedback(Base):
+    __tablename__ = "alert_feedback"
+
+    id = Column(Integer, primary_key=True, index=True)
+    org_id = Column(Integer, nullable=False, index=True)
+    alert_id = Column(Integer, nullable=False, index=True)
+    node_id = Column(String(32), nullable=False, index=True)
+    telemetry_id = Column(Integer, nullable=True)
+    label = Column(String(32), nullable=False)  # CONFIRMED_HAZARD | FALSE_ALARM
+    submitted_by = Column(String(64), nullable=False)
+    notes = Column(Text, nullable=False, default="")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class DeviceCommand(Base):
+    __tablename__ = "device_commands"
+
+    id = Column(Integer, primary_key=True, index=True)
+    org_id = Column(Integer, nullable=False, default=1, index=True)
+    site_id = Column(Integer, nullable=False, default=1, index=True)
+    node_id = Column(String(32), nullable=False, index=True)
+    command = Column(String(64), nullable=False)
+    params_json = Column(Text, nullable=False, default="{}")
+    status = Column(String(24), nullable=False, default="PENDING", index=True)
+    issued_by = Column(String(64), nullable=False)
+    acked_by_key_id = Column(Integer, nullable=True)
+    acked_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
 
@@ -183,6 +214,8 @@ class AuditLog(Base):
     action = Column(String(64), nullable=False, index=True)
     target = Column(String(120), nullable=False)
     details = Column(Text, nullable=False)
+    prev_hash = Column(String(64), nullable=True)
+    entry_hash = Column(String(64), nullable=True, index=True)
 
 
 class SystemSetting(Base):

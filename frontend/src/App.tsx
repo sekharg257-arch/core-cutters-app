@@ -22,8 +22,10 @@ import type {
 } from "./types";
 
 function DashboardShell() {
-  const { user, loading } = useAuth();
-  const [authScreen, setAuthScreen] = useState<"landing" | "login" | "register">("landing");
+  const { user, loading, sessionMessage } = useAuth();
+  const [authScreen, setAuthScreen] = useState<"landing" | "login" | "register">(() =>
+    typeof window !== "undefined" && window.location.pathname === "/login" ? "login" : "landing"
+  );
   const [activeTab, setActiveTab] = useState<NavTab>("overview");
   const [nodes, setNodes] = useState<NodeConfigItem[]>([]);
   const [latestByNode, setLatestByNode] = useState<Record<string, TelemetryPacket | null>>({});
@@ -89,13 +91,18 @@ function DashboardShell() {
   }
 
   if (!user) {
-    if (authScreen === "landing") {
+    if (authScreen === "landing" && !sessionMessage && window.location.pathname !== "/login") {
       return <LandingPage onOpenAuth={(m) => setAuthScreen(m)} />;
     }
     return (
       <LoginPage
         initialMode={authScreen === "register" ? "register" : "login"}
-        onBackToLanding={() => setAuthScreen("landing")}
+        onBackToLanding={() => {
+          if (window.location.pathname === "/login") {
+            window.history.replaceState({}, "", "/");
+          }
+          setAuthScreen("landing");
+        }}
       />
     );
   }

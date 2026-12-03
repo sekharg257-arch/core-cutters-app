@@ -189,7 +189,7 @@ def test_webhook_cooldown_suppresses_rapid_duplicate_dispatch(monkeypatch):
 
 def test_historical_downsampling_buckets_long_ranges(client):
     viewer_hdrs = login_as(client, "viewer", "Viewer@1234")
-    start = (datetime.now(timezone.utc) - timedelta(hours=2)).replace(second=0, microsecond=0)
+    start = (datetime.now(timezone.utc) - timedelta(hours=2)).replace(minute=0, second=0, microsecond=0)
 
     # Insert 6 packets spanning 2 hours (2 per 1m bucket at t=0s, t=20s, etc.)
     timestamps_and_vals = [

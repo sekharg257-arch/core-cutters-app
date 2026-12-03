@@ -1,4 +1,6 @@
-import { Pause, Play, Zap } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Flame, Pause, Play, WifiOff, Zap } from "lucide-react";
+import { api } from "../api/client";
 import { AiAdvisorCard } from "../components/AiAdvisorCard";
 import { ExplainabilityPanel } from "../components/ExplainabilityPanel";
 import { DeviceManagementPanel } from "../components/DeviceManagementPanel";
@@ -6,6 +8,7 @@ import { MineMapPanel } from "../components/MineMapPanel";
 import { NodeCard } from "../components/NodeCard";
 import { TelemetryCharts } from "../components/TelemetryCharts";
 import { useAuth } from "../context/AuthContext";
+import { drainOfflineNotes, saveFleetSnapshot } from "../utils/offlineQueue";
 import type {
   FleetKpis,
   NodeConfigItem,
@@ -37,9 +40,59 @@ export function OverviewPage({
   const canControl = user?.role === "admin" || user?.role === "operator";
   const node1 = latestByNode["node_1"] ?? null;
   const node2 = latestByNode["node_2"] ?? null;
+  const [stressBusy, setStressBusy] = useState(false);
+  const [stressMsg, setStressMsg] = useState<string | null>(null);
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== "undefined" ? !navigator.onLine : false
+  );
+
+  useEffect(() => {
+    if (Object.keys(latestByNode).length > 0) {
+      void saveFleetSnapshot({ kpis, latestByNode });
+    }
+  }, [kpis, latestByNode]);
+
+  useEffect(() => {
+    const onOffline = () => setIsOffline(true);
+    const onOnline = () => {
+      setIsOffline(false);
+      void drainOfflineNotes(async (note) => {
+        await api.chatWithCopilot(`Field inspection note: ${note.text}`, note.nodeId);
+      });
+    };
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+    };
+  }, []);
+
+  const triggerStressTest = async (
+    scenario: "VENTILATION_FAILURE" | "METHANE_SURGE" | "ROOF_SAG_CASCADE"
+  ) => {
+    setStressBusy(true);
+    setStressMsg(null);
+    try {
+      const res = await api.runStressTest(scenario);
+      setStressMsg(
+        `[SIMULATED] Executed ${res.scenario} stress scenario (${res.generated.length} synthetic packets). Live hardware untouched.`
+      );
+    } catch (err) {
+      setStressMsg(err instanceof Error ? err.message : "Stress test failed");
+    } finally {
+      setStressBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
+      {isOffline && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 flex items-center gap-2 text-xs text-amber-600 dark:text-amber-300 font-semibold">
+          <WifiOff className="w-4 h-4" />
+          Offline Mode Active — Showing last cached fleet snapshot from IndexedDB.Queued notes will auto-sync when online.
+        </div>
+      )}
       {kpis && (
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
@@ -150,6 +203,41 @@ export function OverviewPage({
                   Single Pulse
                 </button>
               </>
+            )}
+          </div>
+
+          <div className="w-full pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="flex items-center gap-1.5 font-semibold text-slate-600 dark:text-slate-300">
+              <Flame className="w-3.5 h-3.5 text-rose-500" /> What-If Disaster Stress Simulator [SIMULATED]:
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={stressBusy}
+                onClick={() => void triggerStressTest("VENTILATION_FAILURE")}
+                className="px-2.5 py-1 rounded border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300 font-semibold disabled:opacity-50"
+              >
+                Ventilation Failure
+              </button>
+              <button
+                type="button"
+                disabled={stressBusy}
+                onClick={() => void triggerStressTest("METHANE_SURGE")}
+                className="px-2.5 py-1 rounded border border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300 font-semibold disabled:opacity-50"
+              >
+                Methane Surge
+              </button>
+              <button
+                type="button"
+                disabled={stressBusy}
+                onClick={() => void triggerStressTest("ROOF_SAG_CASCADE")}
+                className="px-2.5 py-1 rounded border border-purple-500/40 bg-purple-500/10 text-purple-600 dark:text-purple-300 font-semibold disabled:opacity-50"
+              >
+                Roof Sag Cascade
+              </button>
+            </div>
+            {stressMsg && (
+              <div className="w-full text-[11px] font-mono text-indigo-400">{stressMsg}</div>
             )}
           </div>
         </div>
