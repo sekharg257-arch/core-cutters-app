@@ -1,13 +1,27 @@
 {
-  "generated_at": "2026-12-03T17:09:57.056292+00:00",
+  "generated_at": "2026-12-05T19:36:53.699481+00:00",
   "split_strategy": "stratified_80_20",
+  "leak_free_audit": {
+    "threshold_tuning_fold": "validation_fold_only",
+    "imputation_fit_fold": "train_fold_only",
+    "excluded_non_telemetry_count": 9,
+    "models_compared": [
+      "random_forest",
+      "extra_trees",
+      "gradient_boosting",
+      "isolation_forest"
+    ]
+  },
   "datasets": {
     "uci_seismic_bumps": {
       "name": "UCI Seismic Bumps (Coal Mine)",
       "dataset_source": "https://archive.ics.uci.edu/ml/machine-learning-databases/00266/seismic-bumps.arff",
-      "trainer_backend": "numpy_cart_fallback",
+      "trainer_backend": "numpy_gbdt",
+      "selected_model": "gradient_boosting",
+      "leak_free_split_strategy": "stratified_60_20_20",
       "sample_count": 2584,
-      "train_samples": 2067,
+      "train_samples": 1550,
+      "val_samples": 517,
       "test_samples": 517,
       "feature_count": 18,
       "labels": [
@@ -19,30 +33,71 @@
         "NON_HAZARD": 2414
       },
       "imbalance_ratio": 14.2,
-      "nominal_noise_cv": 0.6216,
-      "isolation_forest_roc_auc": 0.7127,
-      "accuracy": 0.9284,
-      "precision_macro": 0.6931,
-      "recall_macro": 0.6336,
-      "f1_macro": 0.6565,
-      "roc_auc": 0.8045,
+      "nominal_noise_cv": 0.6256,
+      "isolation_forest_roc_auc": 0.7538,
+      "model_comparison": {
+        "random_forest": {
+          "trainer_backend": "numpy_rf",
+          "val_f1_macro": 0.5653,
+          "val_roc_auc": 0.7128,
+          "test_accuracy": 0.9207,
+          "test_f1_macro": 0.6315,
+          "test_calibrated_f1_macro": 0.6136,
+          "test_roc_auc": 0.7415,
+          "test_pr_auc": 0.2698,
+          "val_optimal_threshold": 0.45
+        },
+        "extra_trees": {
+          "trainer_backend": "numpy_extra_trees",
+          "val_f1_macro": 0.6007,
+          "val_roc_auc": 0.7384,
+          "test_accuracy": 0.9188,
+          "test_f1_macro": 0.6284,
+          "test_calibrated_f1_macro": 0.5653,
+          "test_roc_auc": 0.6963,
+          "test_pr_auc": 0.1692,
+          "val_optimal_threshold": 0.55
+        },
+        "gradient_boosting": {
+          "trainer_backend": "numpy_gbdt",
+          "val_f1_macro": 0.6075,
+          "val_roc_auc": 0.7553,
+          "test_accuracy": 0.7853,
+          "test_f1_macro": 0.5599,
+          "test_calibrated_f1_macro": 0.6373,
+          "test_roc_auc": 0.7496,
+          "test_pr_auc": 0.3448,
+          "val_optimal_threshold": 0.6
+        }
+      },
+      "accuracy": 0.7853,
+      "precision_macro": 0.5598,
+      "recall_macro": 0.6664,
+      "f1_macro": 0.5599,
+      "roc_auc": 0.7496,
       "confusion_matrix": [
         [
-          10,
-          24
+          18,
+          16
         ],
         [
-          13,
-          470
+          95,
+          388
         ]
-      ]
+      ],
+      "pr_auc": 0.3448,
+      "optimal_threshold": 0.6,
+      "calibrated_f1_macro": 0.6373
     },
     "uci_gas_sensor_drift": {
       "name": "UCI Gas Sensor Array Drift (MOX)",
       "dataset_source": "https://archive.ics.uci.edu/static/public/224/gas+sensor+array+drift+dataset.zip",
-      "trainer_backend": "numpy_cart_fallback",
+      "trainer_backend": "numpy_extra_trees",
+      "selected_model": "extra_trees",
+      "leak_free_split_strategy": "stratified_60_20_20",
       "sample_count": 3275,
-      "train_samples": 2620,
+      "train_samples": 1965,
+      "val_samples": 655,
       "test_samples": 655,
       "feature_count": 32,
       "labels": [
@@ -54,12 +109,47 @@
         "NOMINAL_GAS": 1875
       },
       "imbalance_ratio": 1.34,
-      "nominal_noise_cv": 0.6343,
-      "isolation_forest_roc_auc": 0.8885,
-      "accuracy": 0.9969,
-      "precision_macro": 0.9965,
-      "recall_macro": 0.9973,
-      "f1_macro": 0.9969,
+      "nominal_noise_cv": 0.6357,
+      "isolation_forest_roc_auc": 0.9328,
+      "model_comparison": {
+        "random_forest": {
+          "trainer_backend": "numpy_rf",
+          "val_f1_macro": 0.9953,
+          "val_roc_auc": 0.9998,
+          "test_accuracy": 0.9924,
+          "test_f1_macro": 0.9922,
+          "test_calibrated_f1_macro": 0.9922,
+          "test_roc_auc": 0.9999,
+          "test_pr_auc": 0.9998,
+          "val_optimal_threshold": 0.625
+        },
+        "extra_trees": {
+          "trainer_backend": "numpy_extra_trees",
+          "val_f1_macro": 0.9953,
+          "val_roc_auc": 0.9999,
+          "test_accuracy": 0.9924,
+          "test_f1_macro": 0.9922,
+          "test_calibrated_f1_macro": 0.9953,
+          "test_roc_auc": 1.0,
+          "test_pr_auc": 0.9999,
+          "val_optimal_threshold": 0.675
+        },
+        "gradient_boosting": {
+          "trainer_backend": "numpy_gbdt",
+          "val_f1_macro": 0.972,
+          "val_roc_auc": 0.9963,
+          "test_accuracy": 0.9786,
+          "test_f1_macro": 0.9782,
+          "test_calibrated_f1_macro": 0.9782,
+          "test_roc_auc": 0.9977,
+          "test_pr_auc": 0.9973,
+          "val_optimal_threshold": 0.5
+        }
+      },
+      "accuracy": 0.9924,
+      "precision_macro": 0.9912,
+      "recall_macro": 0.9933,
+      "f1_macro": 0.9922,
       "roc_auc": 1.0,
       "confusion_matrix": [
         [
@@ -67,19 +157,355 @@
           0
         ],
         [
-          2,
-          373
+          5,
+          370
         ]
+      ],
+      "pr_auc": 0.9999,
+      "optimal_threshold": 0.675,
+      "calibrated_f1_macro": 0.9953
+    },
+    "polish_coal_mine_methane": {
+      "name": "Polish Coal Mine Methane & Ventilation (Multi-Sensor)",
+      "dataset_source": "local:data_sets_kee/methane_data/methane_data.csv",
+      "trainer_backend": "numpy_gbdt",
+      "selected_model": "gradient_boosting",
+      "leak_free_split_strategy": "chronological_60_20_20",
+      "sample_count": 18400,
+      "train_samples": 11040,
+      "val_samples": 3680,
+      "test_samples": 3680,
+      "feature_count": 34,
+      "labels": [
+        "HAZARD_CH4",
+        "NOMINAL_CH4"
+      ],
+      "class_distribution": {
+        "HAZARD_CH4": 410,
+        "NOMINAL_CH4": 17990
+      },
+      "imbalance_ratio": 43.88,
+      "nominal_noise_cv": 0.1406,
+      "isolation_forest_roc_auc": 0.7053,
+      "model_comparison": {
+        "random_forest": {
+          "trainer_backend": "numpy_rf",
+          "val_f1_macro": 0.4986,
+          "val_roc_auc": 0.8534,
+          "test_accuracy": 0.9693,
+          "test_f1_macro": 0.4922,
+          "test_calibrated_f1_macro": 0.4922,
+          "test_roc_auc": 0.6247,
+          "test_pr_auc": 0.0376,
+          "val_optimal_threshold": 0.525
+        },
+        "extra_trees": {
+          "trainer_backend": "numpy_extra_trees",
+          "val_f1_macro": 0.4986,
+          "val_roc_auc": 0.7184,
+          "test_accuracy": 0.969,
+          "test_f1_macro": 0.4921,
+          "test_calibrated_f1_macro": 0.5163,
+          "test_roc_auc": 0.7176,
+          "test_pr_auc": 0.0843,
+          "val_optimal_threshold": 0.45
+        },
+        "gradient_boosting": {
+          "trainer_backend": "numpy_gbdt",
+          "val_f1_macro": 0.5105,
+          "val_roc_auc": 0.7693,
+          "test_accuracy": 0.8345,
+          "test_f1_macro": 0.502,
+          "test_calibrated_f1_macro": 0.4886,
+          "test_roc_auc": 0.5966,
+          "test_pr_auc": 0.0382,
+          "val_optimal_threshold": 0.65
+        }
+      },
+      "accuracy": 0.8345,
+      "precision_macro": 0.5156,
+      "recall_macro": 0.5676,
+      "f1_macro": 0.502,
+      "roc_auc": 0.5966,
+      "confusion_matrix": [
+        [
+          32,
+          81
+        ],
+        [
+          528,
+          3039
+        ]
+      ],
+      "pr_auc": 0.0382,
+      "optimal_threshold": 0.65,
+      "calibrated_f1_macro": 0.4886,
+      "excluded_target_columns": [
+        "MM263",
+        "MM264",
+        "MM256"
+      ],
+      "raw_rows_scanned": 9199930,
+      "stream_stride": 500
+    },
+    "panel_structural_loading": {
+      "name": "Longwall & Solid Structural Panels (Load -> Convergence)",
+      "dataset_source": "local:data_sets_kee/B_Panel_1..3+C_Panel_1..2+Solid_Panel_4.xlsx",
+      "trainer_backend": "numpy_extra_trees",
+      "selected_model": "extra_trees",
+      "leak_free_split_strategy": "panel_grouped_holdout",
+      "sample_count": 6826,
+      "train_samples": 5002,
+      "val_samples": 824,
+      "test_samples": 1000,
+      "feature_count": 9,
+      "labels": [
+        "HIGH_CONVERGENCE",
+        "NOMINAL_LOAD"
+      ],
+      "class_distribution": {
+        "HIGH_CONVERGENCE": 2108,
+        "NOMINAL_LOAD": 4718
+      },
+      "imbalance_ratio": 2.24,
+      "nominal_noise_cv": 1.0449,
+      "isolation_forest_roc_auc": 0.544,
+      "model_comparison": {
+        "random_forest": {
+          "trainer_backend": "numpy_rf",
+          "val_f1_macro": 0.8277,
+          "val_roc_auc": 0.9308,
+          "test_accuracy": 0.559,
+          "test_f1_macro": 0.5586,
+          "test_calibrated_f1_macro": 0.3447,
+          "test_roc_auc": 0.8748,
+          "test_pr_auc": 0.9512,
+          "val_optimal_threshold": 0.75
+        },
+        "extra_trees": {
+          "trainer_backend": "numpy_extra_trees",
+          "val_f1_macro": 0.8992,
+          "val_roc_auc": 0.9724,
+          "test_accuracy": 0.54,
+          "test_f1_macro": 0.5388,
+          "test_calibrated_f1_macro": 0.5388,
+          "test_roc_auc": 0.8247,
+          "test_pr_auc": 0.9144,
+          "val_optimal_threshold": 0.5
+        },
+        "gradient_boosting": {
+          "trainer_backend": "numpy_gbdt",
+          "val_f1_macro": 0.4444,
+          "val_roc_auc": 0.4341,
+          "test_accuracy": 0.56,
+          "test_f1_macro": 0.5599,
+          "test_calibrated_f1_macro": 0.5852,
+          "test_roc_auc": 0.6327,
+          "test_pr_auc": 0.8303,
+          "val_optimal_threshold": 0.425
+        }
+      },
+      "accuracy": 0.54,
+      "precision_macro": 0.6954,
+      "recall_macro": 0.6738,
+      "f1_macro": 0.5388,
+      "roc_auc": 0.8247,
+      "confusion_matrix": [
+        [
+          245,
+          460
+        ],
+        [
+          0,
+          295
+        ]
+      ],
+      "pr_auc": 0.9144,
+      "optimal_threshold": 0.5,
+      "calibrated_f1_macro": 0.5388,
+      "train_panels": [
+        "B_Panel_1",
+        "B_Panel_2",
+        "C_Panel_1",
+        "Solid_Panel_4"
+      ],
+      "val_panels": [
+        "B_Panel_3"
+      ],
+      "test_panels": [
+        "C_Panel_2"
+      ],
+      "excluded_target_columns": [
+        "SP1",
+        "SP2",
+        "SP3",
+        "SP4"
       ]
+    },
+    "environmental_telemetry_drift": {
+      "name": "Environmental Barometric & Thermal Drift Forecast",
+      "dataset_source": "local:data_sets_kee/DATA-large.CSV",
+      "trainer_backend": "numpy_gbdt",
+      "selected_model": "gradient_boosting",
+      "leak_free_split_strategy": "chronological_next_step_60_20_20",
+      "sample_count": 23105,
+      "train_samples": 13863,
+      "val_samples": 4620,
+      "test_samples": 4622,
+      "feature_count": 10,
+      "labels": [
+        "ENV_EXCURSION",
+        "STABLE_ENV"
+      ],
+      "class_distribution": {
+        "ENV_EXCURSION": 534,
+        "STABLE_ENV": 22571
+      },
+      "imbalance_ratio": 42.27,
+      "nominal_noise_cv": 0.1381,
+      "isolation_forest_roc_auc": 0.8697,
+      "model_comparison": {
+        "random_forest": {
+          "trainer_backend": "numpy_rf",
+          "val_f1_macro": 0.6114,
+          "val_roc_auc": 0.7878,
+          "test_accuracy": 0.9978,
+          "test_f1_macro": 0.4995,
+          "test_calibrated_f1_macro": 0.4995,
+          "test_roc_auc": 0.8172,
+          "test_pr_auc": 0.0385,
+          "val_optimal_threshold": 0.375
+        },
+        "extra_trees": {
+          "trainer_backend": "numpy_extra_trees",
+          "val_f1_macro": 0.5825,
+          "val_roc_auc": 0.7557,
+          "test_accuracy": 0.9978,
+          "test_f1_macro": 0.4995,
+          "test_calibrated_f1_macro": 0.499,
+          "test_roc_auc": 0.8935,
+          "test_pr_auc": 0.0319,
+          "val_optimal_threshold": 0.35
+        },
+        "gradient_boosting": {
+          "trainer_backend": "numpy_gbdt",
+          "val_f1_macro": 0.6374,
+          "val_roc_auc": 0.7813,
+          "test_accuracy": 0.9864,
+          "test_f1_macro": 0.5875,
+          "test_calibrated_f1_macro": 0.4992,
+          "test_roc_auc": 0.9065,
+          "test_pr_auc": 0.063,
+          "val_optimal_threshold": 0.65
+        }
+      },
+      "accuracy": 0.9864,
+      "precision_macro": 0.5519,
+      "recall_macro": 0.8435,
+      "f1_macro": 0.5875,
+      "roc_auc": 0.9065,
+      "confusion_matrix": [
+        [
+          7,
+          3
+        ],
+        [
+          60,
+          4552
+        ]
+      ],
+      "pr_auc": 0.063,
+      "optimal_threshold": 0.65,
+      "calibrated_f1_macro": 0.4992,
+      "raw_rows_scanned": 693220,
+      "stream_stride": 30
+    },
+    "structural_vibration_windows": {
+      "name": "Structural Micro-Vibration Next-Window Excitation",
+      "dataset_source": "local:data_sets_kee/vibrations.csv",
+      "trainer_backend": "numpy_extra_trees",
+      "selected_model": "extra_trees",
+      "leak_free_split_strategy": "chronological_segmented_windows_60_20_20",
+      "sample_count": 305,
+      "train_samples": 185,
+      "val_samples": 60,
+      "test_samples": 60,
+      "feature_count": 6,
+      "labels": [
+        "HIGH_EXCITATION",
+        "NOMINAL_VIB"
+      ],
+      "class_distribution": {
+        "HIGH_EXCITATION": 77,
+        "NOMINAL_VIB": 228
+      },
+      "imbalance_ratio": 2.96,
+      "nominal_noise_cv": 0.0355,
+      "isolation_forest_roc_auc": 0.6661,
+      "model_comparison": {
+        "random_forest": {
+          "trainer_backend": "numpy_rf",
+          "val_f1_macro": 0.8588,
+          "val_roc_auc": 0.9384,
+          "test_accuracy": 0.85,
+          "test_f1_macro": 0.7849,
+          "test_calibrated_f1_macro": 0.7017,
+          "test_roc_auc": 0.838,
+          "test_pr_auc": 0.6656,
+          "val_optimal_threshold": 0.35
+        },
+        "extra_trees": {
+          "trainer_backend": "numpy_extra_trees",
+          "val_f1_macro": 0.8769,
+          "val_roc_auc": 0.959,
+          "test_accuracy": 0.8167,
+          "test_f1_macro": 0.7372,
+          "test_calibrated_f1_macro": 0.7608,
+          "test_roc_auc": 0.856,
+          "test_pr_auc": 0.7403,
+          "val_optimal_threshold": 0.375
+        },
+        "gradient_boosting": {
+          "trainer_backend": "numpy_gbdt",
+          "val_f1_macro": 0.8478,
+          "val_roc_auc": 0.9186,
+          "test_accuracy": 0.8167,
+          "test_f1_macro": 0.7499,
+          "test_calibrated_f1_macro": 0.7545,
+          "test_roc_auc": 0.8813,
+          "test_pr_auc": 0.7393,
+          "val_optimal_threshold": 0.575
+        }
+      },
+      "accuracy": 0.8167,
+      "precision_macro": 0.7314,
+      "recall_macro": 0.7439,
+      "f1_macro": 0.7372,
+      "roc_auc": 0.856,
+      "confusion_matrix": [
+        [
+          8,
+          5
+        ],
+        [
+          6,
+          41
+        ]
+      ],
+      "pr_auc": 0.7403,
+      "optimal_threshold": 0.375,
+      "calibrated_f1_macro": 0.7608,
+      "raw_samples": 10000,
+      "window_size": 64
     }
   },
   "summary": {
-    "datasets_evaluated": 2,
-    "avg_accuracy": 0.9627,
-    "avg_f1_macro": 0.8267,
-    "avg_roc_auc": 0.9022,
+    "datasets_evaluated": 6,
+    "avg_accuracy": 0.8259,
+    "avg_f1_macro": 0.6529,
+    "avg_roc_auc": 0.8222,
     "seismic_imbalance_ratio": 14.2,
-    "learned_noise_scale": 1.428
+    "learned_noise_scale": 1.4306
   },
-  "disclaimer": "Offline benchmark on real public UCI mining & MOX gas datasets. Kept strictly separate from live 10-channel ESP32 anomaly scores and simulated scenarios."
+  "disclaimer": "Offline benchmark on real public UCI mining/gas datasets and local mine telemetry archives. Macro regional tables are excluded, and real-dataset metrics remain strictly separate from live 10-channel ESP32 anomaly scores and simulated scenarios."
 }

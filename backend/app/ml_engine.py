@@ -52,6 +52,17 @@ def get_real_dataset_metrics() -> dict[str, Any]:
     except Exception:
         return {}
 
+
+@lru_cache(maxsize=1)
+def get_dataset_audit_report() -> dict[str, Any]:
+    audit_path = ARTIFACTS_DIR / "dataset_audit_report.json"
+    if not audit_path.is_file():
+        return {}
+    try:
+        return json.loads(audit_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
 FEATURE_LABELS: dict[str, tuple[str, str]] = {
     "mq4_adc": ("MQ-4 Methane ADC", "gas"),
     "mq135_adc": ("MQ-135 Air Quality ADC", "gas"),
@@ -363,6 +374,107 @@ def _denoise_features(
     return smoothed_feats, filtered_channels
 
 
+def _extract_rolling_temporal_features(
+    feats: dict[str, float],
+    per_feature_history: dict[str, list[float]],
+) -> dict[str, float]:
+    """Compute null-safe short (3-frame) & medium (10-frame) deltas and max MAD Z-score."""
+    short_deltas: list[float] = []
+    medium_deltas: list[float] = []
+    mad_zs: list[float] = []
+
+    for k, val in feats.items():
+        if not isinstance(val, (int, float)) or isinstance(val, bool) or not math.isfinite(val):
+            continue
+        hist = [float(v) for v in per_feature_history.get(k, []) if math.isfinite(float(v))]
+        if len(hist) >= 3:
+            short_base = float(np.median(hist[-3:]))
+            short_deltas.append(abs(val - short_base) / max(1.0, abs(short_base)))
+        if len(hist) >= 10:
+            med_base = float(np.median(hist[-10:]))
+            medium_deltas.append(abs(val - med_base) / max(1.0, abs(med_base)))
+        if len(hist) >= 4:
+            z, _ = _robust_z_score(val, hist)
+            if z is not None and math.isfinite(z):
+                mad_zs.append(abs(z))
+
+    return {
+        "short_delta_3": round(float(max(short_deltas)) if short_deltas else 0.0, 4),
+        "medium_delta_10": round(float(max(medium_deltas)) if medium_deltas else 0.0, 4),
+        "max_mad_z": round(float(max(mad_zs)) if mad_zs else 0.0, 2),
+    }
+
+
+def _extract_cross_sensor_features(
+    feats: dict[str, float],
+    per_feature_history: dict[str, list[float]],
+) -> dict[str, float]:
+    """Derive multi-channel gas plume and structural energy indices for explainability."""
+    gas_ratios: list[float] = []
+    for k in ("mq4_adc", "mq2_adc", "mq135_adc"):
+        if k in feats and per_feature_history.get(k):
+            base = max(50.0, float(np.median(per_feature_history[k])))
+            gas_ratios.append(max(0.0, feats[k] / base))
+    gas_composite_ratio = round(float(np.mean(gas_ratios)), 3) if gas_ratios else 1.0
+
+    piezo_ratio = 1.0
+    if "piezo_adc" in feats and per_feature_history.get("piezo_adc"):
+        base_p = max(25.0, float(np.median(per_feature_history["piezo_adc"])))
+        piezo_ratio = max(0.0, feats["piezo_adc"] / base_p)
+
+    imu_dev = abs(feats.get("accel_mag", 1.0) - 1.0)
+    roof_drop = 0.0
+    disp_vel = 0.0
+    if "distance_cm" in feats and per_feature_history.get("distance_cm"):
+        hist_d = per_feature_history["distance_cm"]
+        base_d = float(np.median(hist_d))
+        roof_drop = max(0.0, base_d - feats["distance_cm"])
+        prev_d = float(hist_d[-1])
+        disp_vel = round((feats["distance_cm"] - prev_d) / 2.5, 4)
+
+    piezo_hist = [float(v) for v in per_feature_history.get("piezo_adc", []) if math.isfinite(float(v))]
+    if "piezo_adc" in feats:
+        piezo_hist = [*piezo_hist[-7:], float(feats["piezo_adc"])]
+    piezo_rms = round(float(np.sqrt(np.mean(np.square(piezo_hist)))), 2) if piezo_hist else 0.0
+
+    structural_energy = round(
+        float(max(0.0, (piezo_ratio - 1.0) * 1.5 + imu_dev * 12.0 + roof_drop * 0.35)),
+        3,
+    )
+    if piezo_ratio > 1.3 and imu_dev > 0.08:
+        coherence = round(min(1.0, (piezo_ratio / 4.0) * 0.5 + imu_dev * 1.2), 3)
+    elif piezo_ratio <= 1.2 and imu_dev <= 0.06:
+        coherence = 0.95
+    else:
+        coherence = 0.45
+
+    return {
+        "gas_composite_ratio": gas_composite_ratio,
+        "structural_energy_index": structural_energy,
+        "seismic_imu_coherence": coherence,
+        "displacement_velocity_cm_s": disp_vel,
+        "piezo_rms_energy": piezo_rms,
+    }
+
+
+def _calibrate_class_probabilities(raw_probs: dict[str, float], temperature: float = 1.15) -> dict[str, float]:
+    """Apply mild temperature smoothing so balanced RF posteriors avoid hard 0/1 overconfidence."""
+    eps = 1e-4
+    inv_t = 1.0 / max(1.0, temperature)
+    scaled = {
+        cls: max(eps, float(p)) ** inv_t
+        for cls, p in raw_probs.items()
+    }
+    total = sum(scaled.values()) or 1.0
+    calibrated = {cls: round(val / total, 4) for cls, val in scaled.items()}
+    # Keep exact sum close to 1.0
+    diff = round(1.0 - sum(calibrated.values()), 4)
+    if calibrated:
+        top_cls = max(calibrated.items(), key=lambda item: item[1])[0]
+        calibrated[top_cls] = round(max(0.0, min(1.0, calibrated[top_cls] + diff)), 4)
+    return calibrated
+
+
 def _score_random_forest(
     feats: dict[str, float],
     per_feature_history: dict[str, list[float]],
@@ -376,6 +488,7 @@ def _score_random_forest(
             "rf_hazard_score": 0.0,
             "rf_predicted_class": "SAFE",
             "rf_class_probabilities": {"SAFE": 1.0, "WARNING": 0.0, "CRITICAL": 0.0},
+            "calibration_method": "none",
         }
 
     feat_names = bundle["feature_names"]
@@ -393,13 +506,14 @@ def _score_random_forest(
 
     X_rf = np.asarray([row], dtype=float)
     probs = predict_forest_proba(bundle["trees"], X_rf)[0]
-    class_probs = {
-        str(cls): round(float(p), 4)
+    raw_class_probs = {
+        str(cls): float(p)
         for cls, p in zip(classes, probs)
     }
     for cls in ("SAFE", "WARNING", "CRITICAL"):
-        class_probs.setdefault(cls, 0.0)
+        raw_class_probs.setdefault(cls, 0.0)
 
+    class_probs = _calibrate_class_probabilities(raw_class_probs, temperature=1.15)
     pred_class = max(class_probs.items(), key=lambda item: item[1])[0]
     hazard_prob = round(min(1.0, class_probs["WARNING"] + class_probs["CRITICAL"]), 4)
     rf_hazard_score = round(min(100.0, 100.0 * (0.55 * class_probs["WARNING"] + 1.0 * class_probs["CRITICAL"])), 2)
@@ -409,6 +523,7 @@ def _score_random_forest(
         "rf_hazard_score": rf_hazard_score,
         "rf_predicted_class": pred_class,
         "rf_class_probabilities": class_probs,
+        "calibration_method": "temperature_balanced_rf",
         "rf_input_row": row,
     }
 
@@ -614,6 +729,8 @@ def analyze_telemetry(
     pca_score = _pca_correlation_residual_score(X_train, x_curr)
     roc_score, temporal_notes = _temporal_rate_score(denoised_feats, per_feature_history)
     rf_out = _score_random_forest(denoised_feats, per_feature_history)
+    cross_sensor_features = _extract_cross_sensor_features(denoised_feats, per_feature_history)
+    rolling_temporal_features = _extract_rolling_temporal_features(denoised_feats, per_feature_history)
 
     contributors: list[dict[str, Any]] = []
     domain_max: dict[str, float] = {"gas": 0.0, "structural": 0.0, "environment": 0.0}
@@ -759,6 +876,9 @@ def analyze_telemetry(
         "rf_hazard_score": round(float(rf_out["rf_hazard_score"]), 1),
         "rf_predicted_class": rf_out["rf_predicted_class"],
         "rf_class_probabilities": rf_out["rf_class_probabilities"],
+        "calibration_method": rf_out.get("calibration_method", "temperature_balanced_rf"),
+        "cross_sensor_features": cross_sensor_features,
+        "rolling_temporal_features": rolling_temporal_features,
         "anomaly_score": unsupervised_score,
         "fused_risk_score": fused_risk_score,
         "noise_filtered_channels": noise_filtered_channels,

@@ -97,6 +97,12 @@ export interface ExplainabilityData {
     summary: string;
   };
   calibration_applied?: boolean;
+  calibration_method?: string;
+  cross_sensor_features?: {
+    gas_composite_ratio: number;
+    structural_energy_index: number;
+    seismic_imu_coherence: number;
+  };
   downsampled_bucket?: string;
   sample_count?: number;
   summary: string;

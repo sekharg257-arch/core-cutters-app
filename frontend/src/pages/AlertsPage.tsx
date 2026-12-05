@@ -19,6 +19,7 @@ export function AlertsPage({
   const [busyId, setBusyId] = useState<number | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (subTab === "audit") {
@@ -31,8 +32,10 @@ export function AlertsPage({
   const handleAction = async (id: number, nextStatus: "ACKNOWLEDGED" | "RESOLVED") => {
     setBusyId(id);
     setErr(null);
+    setNotice(null);
     try {
       await api.updateAlert(id, nextStatus, noteById[id] || undefined);
+      setNotice(`Alert #${id} marked ${nextStatus} and logged to the SHA-256 audit ledger.`);
       await onRefresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Failed to update alert");
@@ -44,8 +47,10 @@ export function AlertsPage({
   const handleFeedback = async (id: number, label: "CONFIRMED_HAZARD" | "FALSE_ALARM") => {
     setBusyId(id);
     setErr(null);
+    setNotice(null);
     try {
       await api.submitAlertFeedback(id, label, noteById[id] || "");
+      setNotice(`Recorded active-learning label ${label} for alert #${id}.`);
       await onRefresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Failed to submit feedback");
@@ -56,13 +61,23 @@ export function AlertsPage({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+      {notice && (
+        <div className="animate-safe-pulse p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-500 font-medium">
+          {notice}
+        </div>
+      )}
+      {err && (
+        <div key={err} className="animate-error-shake p-3 rounded-lg bg-rose-500/15 border border-rose-500/30 text-xs text-rose-500 font-medium">
+          {err}
+        </div>
+      )}
+      <div className="royal-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <button
             onClick={() => setSubTab("alerts")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+            className={`royal-btn px-3 py-1.5 rounded-lg text-xs font-semibold ${
               subTab === "alerts"
-                ? "bg-indigo-600 text-white"
+                ? "bg-gradient-to-r from-violet-600 to-amber-500 text-white"
                 : "border border-slate-300 dark:border-slate-700"
             }`}
           >
@@ -70,9 +85,9 @@ export function AlertsPage({
           </button>
           <button
             onClick={() => setSubTab("audit")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${
+            className={`royal-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${
               subTab === "audit"
-                ? "bg-indigo-600 text-white"
+                ? "bg-gradient-to-r from-violet-600 to-amber-500 text-white"
                 : "border border-slate-300 dark:border-slate-700"
             }`}
           >
@@ -120,12 +135,6 @@ export function AlertsPage({
           </button>
         </div>
       </div>
-
-      {err && (
-        <div className="p-3 rounded-lg bg-rose-500/15 border border-rose-500/30 text-xs text-rose-500">
-          {err}
-        </div>
-      )}
 
       {subTab === "audit" ? (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm">

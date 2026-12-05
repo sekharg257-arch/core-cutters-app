@@ -332,6 +332,8 @@ def train_and_save(csv_path: Path | None = None) -> dict[str, Any]:
     }
     model_path = ARTIFACTS_DIR / "rf_mine_model.joblib"
     joblib.dump(bundle, model_path, compress=3)
+    edge_pkl_path = ARTIFACTS_DIR / "rf_subsidence_model.pkl"
+    joblib.dump(bundle, edge_pkl_path, compress=3)
 
     uniq, cnts = np.unique(y, return_counts=True)
     class_dist = {str(k): int(v) for k, v in zip(uniq, cnts)}

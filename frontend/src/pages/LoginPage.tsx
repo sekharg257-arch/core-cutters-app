@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { ArrowLeft, Eye, EyeOff, KeyRound, ShieldAlert, UserPlus } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, KeyRound, UserPlus } from "lucide-react";
 import { api } from "../api/client";
+import { RoyalShieldEmblem } from "../components/RoyalPrimitives";
 import { useAuth } from "../context/AuthContext";
 
 const DEMO_ACCOUNTS = [
@@ -132,13 +133,11 @@ export function LoginPage({
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-8 bg-slate-100 dark:bg-slate-950">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-7 shadow-xl space-y-5">
+    <div className="min-h-screen flex items-center justify-center px-4 py-8 bg-[#FAF8F2] dark:bg-[#070B19]">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-violet-500/30 bg-white dark:bg-[#0F172A]/95 p-7 shadow-xl space-y-5 animate-modal-enter">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-indigo-600 text-white">
-              <ShieldAlert className="w-6 h-6" />
-            </div>
+            <RoyalShieldEmblem size="md" />
             <div>
               <h1 className="text-xl font-bold tracking-tight">CORE CUTTERS</h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -150,7 +149,7 @@ export function LoginPage({
             <button
               type="button"
               onClick={onBackToLanding}
-              className="flex items-center gap-1 text-xs text-slate-500 hover:text-indigo-500"
+              className="royal-btn flex items-center gap-1 text-xs text-slate-500 hover:text-amber-500"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Home
             </button>
@@ -158,16 +157,16 @@ export function LoginPage({
         </div>
 
         {/* Auth mode switcher */}
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-950 text-xs font-semibold">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#070B19] text-xs font-semibold">
           <button
             type="button"
             onClick={() => {
               setMode("login");
               setError(null);
             }}
-            className={`py-2 rounded-lg transition ${
+            className={`royal-btn py-2 rounded-lg ${
               mode === "login"
-                ? "bg-white dark:bg-slate-800 shadow text-indigo-600 dark:text-indigo-400"
+                ? "bg-white dark:bg-[#1E293B] shadow text-amber-600 dark:text-amber-400 border border-amber-500/30"
                 : "text-slate-500"
             }`}
           >
@@ -179,9 +178,9 @@ export function LoginPage({
               setMode("register");
               setError(null);
             }}
-            className={`py-2 rounded-lg transition ${
+            className={`royal-btn py-2 rounded-lg ${
               mode === "register"
-                ? "bg-white dark:bg-slate-800 shadow text-indigo-600 dark:text-indigo-400"
+                ? "bg-white dark:bg-[#1E293B] shadow text-amber-600 dark:text-amber-400 border border-amber-500/30"
                 : "text-slate-500"
             }`}
           >
@@ -193,9 +192,9 @@ export function LoginPage({
               setMode("forgot");
               setError(null);
             }}
-            className={`py-2 rounded-lg transition ${
+            className={`royal-btn py-2 rounded-lg ${
               mode === "forgot"
-                ? "bg-white dark:bg-slate-800 shadow text-indigo-600 dark:text-indigo-400"
+                ? "bg-white dark:bg-[#1E293B] shadow text-amber-600 dark:text-amber-400 border border-amber-500/30"
                 : "text-slate-500"
             }`}
           >
@@ -209,12 +208,12 @@ export function LoginPage({
           </div>
         )}
         {error && (
-          <div className="p-3 rounded-lg bg-rose-500/15 border border-rose-500/30 text-xs text-rose-500">
+          <div key={error} className="animate-error-shake p-3 rounded-lg bg-rose-500/15 border border-rose-500/30 text-xs text-rose-500 font-medium">
             {error}
           </div>
         )}
         {infoMsg && (
-          <div className="p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-500 break-all">
+          <div className="animate-safe-pulse p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-500 break-all">
             {infoMsg}
           </div>
         )}

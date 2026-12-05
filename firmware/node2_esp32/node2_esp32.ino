@@ -1,7 +1,12 @@
 /*
- * CORE CUTTERS — Node 2 Firmware (ESP32 Environmental & Gas Monitoring Node)
- * Supports missing DHT11 natively: set DHT11_AVAILABLE to true once replaced.
- * While false, sends null for temp_c and humidity_pct so backend classifies SENSOR_OFFLINE.
+ * CORE CUTTERS — Node 2 Firmware (ESP32 Underground Roof Support & Gas Node)
+ * Supports missing DHT11 natively: while unavailable, sends null for temp_c and humidity_pct
+ * so backend strictly classifies DHT11 as SENSOR_OFFLINE (never coerces missing readings to 0).
+ *
+ * Electrical & RF Integrity Notes:
+ * - Supply rails: 100 uF + 0.1 uF decoupling capacitors across 3.3V/GND & 5V/GND.
+ * - LoRa RA-02 (433 MHz, 3.3V) NSS on GPIO 5; TDMA anti-collision slot [500..950ms] (millis() % 1000).
+ * - EMA filtering (alpha = 0.25) suppresses single-frame ADC spikes while preserving pinned 0/4095 faults.
  */
 
 #include <WiFi.h>
@@ -14,9 +19,14 @@ const char* WIFI_PASS     = "YOUR_WIFI_PASSWORD";
 const char* INGEST_URL    = "http://192.168.1.100:8000/api/v1/telemetry/ingest";
 const char* DEVICE_KEY    = "REPLACE_WITH_UNIQUE_DEVICE_API_KEY";
 
+const int PIN_LORA_NSS    = 5;
 const int PIN_MQ2         = 34;
 const int PIN_LED         = 2;
 const int PIN_BUZZER      = 15;
+
+const float EMA_ALPHA = 0.25f;
+bool emaReady = false;
+float emaMq2 = 0.0f;
 
 unsigned long lastSendMs = 0;
 const unsigned long SAMPLE_INTERVAL_MS = 2500;
@@ -37,10 +47,20 @@ void setup() {
 }
 
 void loop() {
-  if (millis() - lastSendMs < SAMPLE_INTERVAL_MS) return;
-  lastSendMs = millis();
+  unsigned long nowMs = millis();
+  unsigned long tdmaSlot = nowMs % 1000UL;
+  // LoRa RA-02 TDMA Node 2 anti-collision window: [500..950ms]
+  if (tdmaSlot < 500UL || tdmaSlot >= 950UL || (nowMs - lastSendMs < SAMPLE_INTERVAL_MS)) return;
+  lastSendMs = nowMs;
 
-  int mq2 = analogRead(PIN_MQ2);
+  int rawMq2 = analogRead(PIN_MQ2);
+  if (!emaReady) {
+    emaMq2 = rawMq2;
+    emaReady = true;
+  } else {
+    emaMq2 = EMA_ALPHA * rawMq2 + (1.0f - EMA_ALPHA) * emaMq2;
+  }
+  int mq2 = (rawMq2 == 0 || rawMq2 == 4095) ? rawMq2 : (int)roundf(emaMq2);
   bool alarmLocal = (mq2 > 2000);
   digitalWrite(PIN_LED, alarmLocal ? HIGH : LOW);
   digitalWrite(PIN_BUZZER, alarmLocal ? HIGH : LOW);

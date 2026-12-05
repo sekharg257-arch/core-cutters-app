@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { HoldConfirmButton } from "./HoldConfirmButton";
 import type {
   DeviceApiKeyItem,
   DeviceStatusItem,
@@ -217,8 +218,24 @@ export function DeviceManagementPanel() {
     }
   };
 
+  const safeResetAllRelays = async () => {
+    setBusy(true);
+    setError("");
+    setFeedback("");
+    try {
+      await api.issueDownlinkCommand(cmdNodeId, "EXHAUST_FAN_OFF");
+      await api.issueDownlinkCommand(cmdNodeId, "EVAC_STROBE_OFF");
+      await refresh();
+      setFeedback(`Safe-state reset queued for ${cmdNodeId}: EXHAUST_FAN_OFF & EVAC_STROBE_OFF.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Failed to queue safe-state reset.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm space-y-4">
+    <section className="royal-card p-5 space-y-4">
       <header>
         <h2 className="text-base font-bold">Hardware gateways, calibration & API keys</h2>
         <p className="text-xs text-slate-500 mt-1">
@@ -227,13 +244,13 @@ export function DeviceManagementPanel() {
       </header>
 
       {feedback && (
-        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-500">
+        <div className="animate-safe-pulse rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-500 font-medium">
           {feedback}
         </div>
       )}
 
       {error && (
-        <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-600">
+        <div key={error} role="alert" className="animate-error-shake rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-600 font-medium">
           {error}
         </div>
       )}
@@ -447,47 +464,49 @@ export function DeviceManagementPanel() {
             </select>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
+          <div className="flex flex-wrap items-center gap-2">
+            <HoldConfirmButton
               disabled={busy}
-              onClick={() => void sendCommand("EXHAUST_FAN_ON")}
-              className="rounded bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-            >
-              Exhaust Fan ON
-            </button>
-            <button
-              type="button"
+              holdDurationMs={1500}
+              onConfirm={() => sendCommand("EXHAUST_FAN_ON")}
+              label="Hold 1.5s: Exhaust Fan ON"
+              className="rounded bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white"
+            />
+            <HoldConfirmButton
               disabled={busy}
-              onClick={() => void sendCommand("EXHAUST_FAN_OFF")}
-              className="rounded border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50"
-            >
-              Exhaust Fan OFF
-            </button>
-            <button
-              type="button"
+              holdDurationMs={1500}
+              onConfirm={() => sendCommand("EXHAUST_FAN_OFF")}
+              label="Hold 1.5s: Exhaust Fan OFF"
+              className="rounded border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold"
+            />
+            <HoldConfirmButton
               disabled={busy}
-              onClick={() => void sendCommand("EVAC_STROBE_ON")}
-              className="rounded bg-amber-600 hover:bg-amber-500 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-            >
-              Evacuate Strobe ON
-            </button>
-            <button
-              type="button"
+              holdDurationMs={1500}
+              onConfirm={() => sendCommand("EVAC_STROBE_ON")}
+              label="Hold 1.5s: Evacuate Strobe ON"
+              className="rounded bg-amber-600 hover:bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white"
+            />
+            <HoldConfirmButton
               disabled={busy}
-              onClick={() => void sendCommand("BUZZER_TEST")}
-              className="rounded bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-            >
-              Test Buzzer
-            </button>
-            <button
-              type="button"
+              holdDurationMs={1500}
+              onConfirm={() => sendCommand("BUZZER_TEST")}
+              label="Hold 1.5s: Test Buzzer"
+              className="rounded bg-violet-600 hover:bg-violet-500 px-3 py-1.5 text-xs font-semibold text-white"
+            />
+            <HoldConfirmButton
               disabled={busy}
-              onClick={() => setConfirmCutoffOpen(true)}
-              className="rounded bg-rose-600 hover:bg-rose-500 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-            >
-              Power Cutoff Relay
-            </button>
+              holdDurationMs={1500}
+              onConfirm={() => setConfirmCutoffOpen(true)}
+              label="Hold 1.5s: Power Cutoff"
+              className="rounded bg-rose-600 hover:bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white"
+            />
+            <HoldConfirmButton
+              disabled={busy}
+              holdDurationMs={1500}
+              onConfirm={() => safeResetAllRelays()}
+              label="Hold 1.5s: Reset Safe State"
+              className="rounded border border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-500"
+            />
           </div>
 
           {confirmCutoffOpen && (

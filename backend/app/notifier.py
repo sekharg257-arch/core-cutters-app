@@ -52,6 +52,30 @@ def save_webhook_config(db: Session, cfg: dict[str, Any], org_id: int = 1) -> di
     return cfg
 
 
+async def dispatch_telegram_alert(
+    title: str,
+    message: str,
+    severity: str,
+    node_id: str,
+    is_simulated: bool,
+) -> tuple[bool, str]:
+    """Send optional Telegram Bot notification when credentials are configured."""
+    settings = get_settings()
+    token = settings.telegram_bot_token.strip()
+    chat_id = settings.telegram_chat_id.strip()
+    if not token or not chat_id:
+        return False, "Telegram bot unconfigured"
+    prefix = "[SIMULATED] " if is_simulated else ""
+    text = f"{prefix}{severity} [{node_id}] {title}\n{message}"
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    try:
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            resp = await client.post(url, json={"chat_id": chat_id, "text": text})
+        return (200 <= resp.status_code < 300), f"HTTP {resp.status_code}"
+    except Exception as exc:
+        return False, str(exc)
+
+
 async def dispatch_webhook(
     cfg: dict[str, Any],
     title: str,
@@ -64,7 +88,10 @@ async def dispatch_webhook(
     cooldown_seconds: int | None = None,
 ) -> tuple[bool, str]:
     """Send an alert notification if webhook is enabled, configured, and outside cooldown."""
+    settings = get_settings()
     if not cfg.get("enabled") or not cfg.get("url"):
+        if settings.telegram_bot_token.strip() and settings.telegram_chat_id.strip():
+            return await dispatch_telegram_alert(title, message, severity, node_id, is_simulated)
         return False, "Webhook disabled or URL empty"
 
     min_sev = cfg.get("min_severity", "WARNING")

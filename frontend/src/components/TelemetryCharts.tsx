@@ -35,18 +35,25 @@ export function TelemetryCharts({ history }: { history: TelemetryPacket[] }) {
     };
   }, [n1.length, latestTs]);
 
+  const cleanChartVal = (val: unknown, isAnalog = true): number | null => {
+    if (typeof val !== "number" || !Number.isFinite(val)) return null;
+    if (val === -1) return null;
+    if (isAnalog && val === 4095) return null;
+    return val;
+  };
+
   const n1Points = n1.map((p, i) => ({
     time: new Date(p.timestamp).toLocaleTimeString([], {
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
     }),
-    mq4: typeof p.readings.mq4_adc === "number" ? p.readings.mq4_adc : null,
-    mq2_n1: typeof p.readings.mq2_adc === "number" ? p.readings.mq2_adc : null,
-    mq2_n2: typeof n2[i]?.readings.mq2_adc === "number" ? n2[i].readings.mq2_adc : null,
-    mq135: typeof p.readings.mq135_adc === "number" ? p.readings.mq135_adc : null,
-    piezo: typeof p.readings.piezo_adc === "number" ? p.readings.piezo_adc : null,
-    distance: typeof p.readings.distance_cm === "number" ? p.readings.distance_cm : null,
+    mq4: cleanChartVal(p.readings.mq4_adc, true),
+    mq2_n1: cleanChartVal(p.readings.mq2_adc, true),
+    mq2_n2: cleanChartVal(n2[i]?.readings.mq2_adc, true),
+    mq135: cleanChartVal(p.readings.mq135_adc, true),
+    piezo: cleanChartVal(p.readings.piezo_adc, true),
+    distance: cleanChartVal(p.readings.distance_cm, false),
     anomaly_n1: p.anomaly_score,
     anomaly_n2: n2[i]?.anomaly_score ?? null,
   }));

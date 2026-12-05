@@ -1,33 +1,160 @@
-import { CheckCircle2, Clock, Cpu, FlaskConical, Lightbulb, Volume2, WifiOff } from "lucide-react";
-import type { DeviceStatusItem, NodeConfigItem, SensorHealthStatus, TelemetryPacket } from "../types";
+import { useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Cpu,
+  FlaskConical,
+  Lightbulb,
+  Volume2,
+  WifiOff,
+  Wrench,
+} from "lucide-react";
+import type {
+  DeviceStatusItem,
+  NodeConfigItem,
+  SensorHealthStatus,
+  TelemetryPacket,
+} from "../types";
 import { HealthBadge, RiskBadge } from "./StatusBadge";
+
+interface RangeSpec {
+  min: number;
+  warn: number;
+  crit: number;
+  max: number;
+  invert?: boolean; // e.g., distance_cm drops on roof sag
+}
+
+function RangeGaugeBar({ value, spec }: { value: unknown; spec: RangeSpec }) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const span = Math.max(1e-6, spec.max - spec.min);
+  const clamped = Math.max(spec.min, Math.min(spec.max, value));
+  const markerPct = ((clamped - spec.min) / span) * 100;
+
+  const warnPct = ((spec.warn - spec.min) / span) * 100;
+  const critPct = ((spec.crit - spec.min) / span) * 100;
+
+  return (
+    <div className="mt-2">
+      <div className="relative h-1.5 w-full rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800">
+        {spec.invert ? (
+          <>
+            <div className="h-full bg-rose-500/80" style={{ width: `${Math.max(0, critPct)}%` }} />
+            <div
+              className="h-full bg-amber-400/80"
+              style={{ width: `${Math.max(0, warnPct - critPct)}%` }}
+            />
+            <div
+              className="h-full bg-emerald-500/80"
+              style={{ width: `${Math.max(0, 100 - warnPct)}%` }}
+            />
+          </>
+        ) : (
+          <>
+            <div className="h-full bg-emerald-500/80" style={{ width: `${Math.max(0, warnPct)}%` }} />
+            <div
+              className="h-full bg-amber-400/80"
+              style={{ width: `${Math.max(0, critPct - warnPct)}%` }}
+            />
+            <div
+              className="h-full bg-rose-500/80"
+              style={{ width: `${Math.max(0, 100 - critPct)}%` }}
+            />
+          </>
+        )}
+        <span
+          aria-hidden="true"
+          className="absolute top-[-2px] w-2 h-2.5 -ml-1 rounded-sm bg-white border border-slate-900 shadow transition-[left] duration-500 ease-out"
+          style={{ left: `${markerPct}%` }}
+        />
+      </div>
+      <div className="flex justify-between text-[9px] uppercase tracking-wider text-slate-400 mt-0.5">
+        <span>{spec.invert ? "Crit" : "Safe"}</span>
+        <span>Warn</span>
+        <span>{spec.invert ? "Safe" : "Crit"}</span>
+      </div>
+    </div>
+  );
+}
 
 interface SensorTileProps {
   label: string;
   value: string;
+  rawValue?: unknown;
   health?: SensorHealthStatus;
   hint?: string;
+  wiringWarning?: string;
+  rangeSpec?: RangeSpec;
+  focusMode?: boolean;
 }
 
-function SensorTile({ label, value, health = "GOOD", hint }: SensorTileProps) {
+function SensorTile({
+  label,
+  value,
+  rawValue,
+  health = "GOOD",
+  hint,
+  wiringWarning,
+  rangeSpec,
+  focusMode = false,
+}: SensorTileProps) {
   const unavailable = health === "NOT_INSTALLED" || health === "SENSOR_OFFLINE";
   const concealed = health === "STALE" || health === "OFFLINE";
+  const isCheckPin =
+    typeof rawValue === "number" &&
+    (Number.isNaN(rawValue) || rawValue === 0 || rawValue === 4095 || rawValue === -1);
+  const hasFault =
+    isCheckPin ||
+    Boolean(wiringWarning) ||
+    health === "FAULT" ||
+    health === "PIEZO_DISCONNECTED" ||
+    health === "DEGRADED";
+
   return (
     <div
-      className={`p-3 rounded-lg border ${
+      key={isCheckPin && !unavailable ? `pin-fault-${label}-${String(rawValue)}` : label}
+      className={`p-3 rounded-lg border transition-[border-color,background-color,box-shadow] duration-200 ${
         unavailable
-          ? "border-dashed border-slate-300 dark:border-slate-700 bg-slate-100/60 dark:bg-slate-900/40"
-          : "border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60"
+          ? "border-dashed border-slate-300 dark:border-slate-700 bg-slate-100/60 dark:bg-[#0B1120]/60"
+          : hasFault
+            ? "animate-error-shake border-amber-500/70 bg-amber-500/5 dark:bg-amber-950/25"
+            : "border-slate-200 dark:border-slate-700/70 bg-slate-50 dark:bg-[#1E293B]/65"
       }`}
     >
       <div className="flex items-center justify-between gap-2 mb-1">
-        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</span>
-        <HealthBadge status={health} />
+        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{label}</span>
+        {isCheckPin && !unavailable ? (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-500 border border-amber-500/40">
+            <Wrench className="w-3 h-3 shrink-0" />
+            CHECK PIN
+          </span>
+        ) : (
+          <HealthBadge status={health} />
+        )}
       </div>
-      <div className="text-lg font-bold font-mono tracking-tight">
-        {unavailable ? (health === "NOT_INSTALLED" ? "NOT INSTALLED" : "OFFLINE") : concealed ? health : value}
+      <div
+        className={`${focusMode ? "text-2xl" : "text-lg"} font-bold font-mono tracking-tight tabular-nums`}
+      >
+        {unavailable
+          ? health === "NOT_INSTALLED"
+            ? "NOT INSTALLED"
+            : "OFFLINE"
+          : concealed
+            ? health
+            : value}
       </div>
-      {hint && <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{hint}</p>}
+      {rangeSpec && !unavailable && !concealed && !isCheckPin && (
+        <RangeGaugeBar value={rawValue} spec={rangeSpec} />
+      )}
+      {wiringWarning && (
+        <p className="text-[11px] font-normal text-amber-600 dark:text-amber-300 mt-1">
+          {wiringWarning}
+        </p>
+      )}
+      {hint && !wiringWarning && (
+        <p className="text-[11px] font-normal text-slate-500 dark:text-slate-400 mt-1">{hint}</p>
+      )}
     </div>
   );
 }
@@ -36,39 +163,55 @@ export function NodeCard({
   config,
   packet,
   deviceStatus,
+  focusMode = false,
 }: {
   config: NodeConfigItem;
   packet: TelemetryPacket | null;
   deviceStatus?: DeviceStatusItem;
+  focusMode?: boolean;
 }) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const sensors = packet?.health.sensors ?? {};
   const r = packet?.readings ?? {};
+
+  const elapsedSec = packet
+    ? Math.max(0, Math.round((nowMs - new Date(packet.timestamp).getTime()) / 1000))
+    : null;
+
+  const isSignalLost = Boolean(
+    packet &&
+      ((elapsedSec !== null && elapsedSec > 3 && !packet.is_simulated) ||
+        (elapsedSec !== null && elapsedSec > 8) ||
+        deviceStatus?.status === "OFFLINE")
+  );
+  const dataIsStale = Boolean(
+    isSignalLost || (packet && !packet.is_simulated && packet.health.summary.is_stale)
+  );
 
   const fmtNum = (key: string, unit = "", digits = 0) => {
     const val = r[key];
     if (val === null || val === undefined || typeof val === "boolean") return "NULL";
+    if (typeof val === "number" && Number.isNaN(val)) return "NaN";
     return `${Number(val).toFixed(digits)}${unit}`;
   };
 
   const healthOf = (sensorKey: string): SensorHealthStatus => {
     const configured = config.sensors[sensorKey];
-    const state = sensors[sensorKey]?.status ??
+    const state =
+      sensors[sensorKey]?.status ??
       (configured === "ACTIVE" ? "GOOD" : configured ?? "GOOD");
     if (packet && !packet.is_simulated) {
-      const age = Date.now() - new Date(packet.timestamp).getTime();
       if (deviceStatus?.status === "OFFLINE" || deviceStatus?.status === "NOT_SEEN") return "OFFLINE";
-      if (packet.health.summary.is_stale || age > 45_000) return "STALE";
+      if (packet.health.summary.is_stale || (elapsedSec !== null && elapsedSec > 45)) return "STALE";
     }
     return state;
   };
-  const dataIsStale = Boolean(
-    packet &&
-      !packet.is_simulated &&
-      (packet.health.summary.is_stale ||
-        Date.now() - new Date(packet.timestamp).getTime() > 45_000 ||
-        deviceStatus?.status === "OFFLINE" ||
-        deviceStatus?.status === "NOT_SEEN")
-  );
 
   const isStructural =
     config.node_id === "node_1" ||
@@ -76,20 +219,69 @@ export function NodeCard({
     "mpu6050" in config.sensors ||
     "piezo_adc" in config.sensors;
 
+  const isSurfaceNode = config.node_id === "node_1";
+
+  const pinnedHint = (key: string, health: SensorHealthStatus): string | undefined => {
+    const val = r[key];
+    if (health === "PIEZO_DISCONNECTED") {
+      return "IMU shaking while piezo=0 ADC — inspect piezo JST connector.";
+    }
+    if (typeof val === "number" && (Number.isNaN(val) || val === 0 || val === 4095 || val === -1)) {
+      return `Pinned at ${val} — CHECK PIN wiring, ESP32 ADC divider, or warm-up.`;
+    }
+    if (health === "FAULT") {
+      return "Out-of-range or NULL reading — check sensor power & signal line.";
+    }
+    if (health === "RECALIBRATION_DUE" || health === "NOT_CALIBRATED") {
+      return "Baseline drift detected — run clean-air node calibration.";
+    }
+    return undefined;
+  };
+
+  const isCritical = Boolean(packet && !dataIsStale && packet.risk_level === "CRITICAL");
+  const isWarning = Boolean(packet && !dataIsStale && packet.risk_level === "WARNING");
+
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+    <div
+      className={`royal-card p-5 animate-panel-enter transition-opacity duration-300 ${
+        dataIsStale ? "opacity-60" : "opacity-100"
+      } ${
+        isCritical
+          ? "border-rose-500/80 animate-critical-glow"
+          : isWarning
+            ? "border-amber-500/60"
+            : isSurfaceNode
+              ? "border-amber-500/35"
+              : "border-violet-500/35"
+      }`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800">
-            <Cpu className="w-5 h-5 text-indigo-500" />
+        <div className="flex items-center gap-3">
+          <div
+            className={`p-2 rounded-lg ${
+              isSurfaceNode
+                ? "bg-amber-500/15 text-amber-400 border border-amber-500/30"
+                : "bg-violet-500/15 text-violet-300 border border-violet-500/30"
+            }`}
+          >
+            <Cpu className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-base font-bold">{config.name}</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold">{config.name}</h2>
+              <span
+                className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${
+                  isSurfaceNode
+                    ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                    : "bg-violet-500/15 text-violet-300 border-violet-500/30"
+                }`}
+              >
+                {isSurfaceNode ? "Node 1 · Surface/Face (Gold)" : "Node 2 · Underground (Amethyst)"}
+              </span>
+            </div>
+            <p className="text-xs font-normal text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums font-mono">
               {config.location_label} •{" "}
-              {packet
-                ? `${dataIsStale ? "Stale" : "Updated"} ${new Date(packet.timestamp).toLocaleTimeString()}`
-                : "Awaiting data"}
+              {packet && elapsedSec !== null ? `Last packet: ${elapsedSec}s ago` : "Awaiting data"}
             </p>
           </div>
         </div>
@@ -102,11 +294,13 @@ export function NodeCard({
             </span>
           )}
           {deviceStatus && (
-            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold border ${
-              deviceStatus.status === "ONLINE"
-                ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/30"
-                : "bg-slate-500/15 text-slate-500 border-slate-500/30"
-            }`}>
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold border ${
+                deviceStatus.status === "ONLINE"
+                  ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/30"
+                  : "bg-slate-500/15 text-slate-500 border-slate-500/30"
+              }`}
+            >
               {deviceStatus.status === "ONLINE" ? (
                 <CheckCircle2 className="w-3 h-3 shrink-0" />
               ) : (
@@ -117,9 +311,9 @@ export function NodeCard({
           )}
           {packet && !dataIsStale && <RiskBadge level={packet.risk_level} />}
           {dataIsStale && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-orange-500/15 text-orange-500 border border-orange-500/30">
-              <Clock className="w-3 h-3 shrink-0" />
-              STALE DATA — NOT LIVE
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-rose-500/15 text-rose-500 border border-rose-500/30">
+              <AlertTriangle className="w-3 h-3 shrink-0" />
+              STALE DATA — SIGNAL LOST
             </span>
           )}
         </div>
@@ -137,32 +331,43 @@ export function NodeCard({
                 <SensorTile
                   label="MQ-4 (CH4)"
                   value={`${fmtNum("mq4_adc")} ADC`}
+                  rawValue={r.mq4_adc}
                   health={healthOf("mq4_adc")}
-                  hint="Raw ADC only; concentration is not calibrated"
+                  hint="Raw ADC only; uncalibrated ppm"
+                  wiringWarning={pinnedHint("mq4_adc", healthOf("mq4_adc"))}
+                  rangeSpec={{ min: 0, warn: 1150, crit: 1950, max: 3600 }}
+                  focusMode={focusMode}
                 />
                 <SensorTile
                   label="MQ-135 (Air)"
                   value={`${fmtNum("mq135_adc")} ADC`}
+                  rawValue={r.mq135_adc}
                   health={healthOf("mq135_adc")}
-                  hint="Raw ADC only; concentration is not calibrated"
+                  hint="Raw ADC only; uncalibrated ppm"
+                  wiringWarning={pinnedHint("mq135_adc", healthOf("mq135_adc"))}
+                  rangeSpec={{ min: 0, warn: 980, crit: 1650, max: 3200 }}
+                  focusMode={focusMode}
                 />
               </>
             )}
             <SensorTile
               label="MQ-2 (Flammable)"
               value={`${fmtNum("mq2_adc")} ADC`}
+              rawValue={r.mq2_adc}
               health={healthOf("mq2_adc")}
-              hint="Raw ADC only; concentration is not calibrated"
+              hint="Raw ADC only; uncalibrated ppm"
+              wiringWarning={pinnedHint("mq2_adc", healthOf("mq2_adc"))}
+              rangeSpec={{ min: 0, warn: 1100, crit: 1900, max: 3500 }}
+              focusMode={focusMode}
             />
             <SensorTile
               label="DHT11 Temp / RH"
               value={`${fmtNum("temp_c", "°C", 1)} / ${fmtNum("humidity_pct", "%", 0)}`}
+              rawValue={r.temp_c}
               health={healthOf("dht11")}
-              hint={
-                healthOf("dht11") === "SENSOR_OFFLINE"
-                  ? "Hardware replacement pending"
-                  : undefined
-              }
+              hint={healthOf("dht11") === "SENSOR_OFFLINE" ? "Hardware replacement pending" : undefined}
+              wiringWarning={pinnedHint("temp_c", healthOf("dht11"))}
+              focusMode={focusMode}
             />
 
             {isStructural && (
@@ -170,23 +375,36 @@ export function NodeCard({
                 <SensorTile
                   label="Ultrasonic"
                   value={`${fmtNum("distance_cm", " cm", 1)}`}
+                  rawValue={r.distance_cm}
                   health={healthOf("ultrasonic_cm")}
+                  wiringWarning={pinnedHint("distance_cm", healthOf("ultrasonic_cm"))}
+                  rangeSpec={{ min: 120, crit: 160, warn: 175, max: 210, invert: true }}
+                  focusMode={focusMode}
                 />
                 <SensorTile
                   label="Piezo Vibration"
                   value={`${fmtNum("piezo_adc")} ADC`}
+                  rawValue={r.piezo_adc}
                   health={healthOf("piezo_adc")}
+                  wiringWarning={pinnedHint("piezo_adc", healthOf("piezo_adc"))}
+                  rangeSpec={{ min: 0, warn: 850, crit: 1850, max: 3500 }}
+                  focusMode={focusMode}
                 />
                 <SensorTile
                   label="HX711 Strain"
                   value={`${fmtNum("hx711_raw")}`}
+                  rawValue={r.hx711_raw}
                   health={healthOf("hx711_raw")}
                   hint="Raw counts; not calibrated load"
+                  wiringWarning={pinnedHint("hx711_raw", healthOf("hx711_raw"))}
+                  rangeSpec={{ min: 120000, warn: 132000, crit: 145000, max: 180000 }}
+                  focusMode={focusMode}
                 />
                 <SensorTile
                   label="SW-520D Tilt"
                   value={r.tilt_detected ? "TILTED" : "LEVEL"}
                   health={healthOf("sw520d_tilt")}
+                  focusMode={focusMode}
                 />
                 <SensorTile
                   label="MPU6050 IMU"
@@ -200,6 +418,7 @@ export function NodeCard({
                       : "NULL"
                   }
                   health={healthOf("mpu6050")}
+                  focusMode={focusMode}
                 />
               </>
             )}
@@ -208,19 +427,19 @@ export function NodeCard({
           <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-4">
               <span className="flex items-center gap-1.5">
-                <Lightbulb
-                  className={`w-4 h-4 ${r.led_state ? "text-amber-400" : "text-slate-400"}`}
-                />
+                <Lightbulb className={`w-4 h-4 ${r.led_state ? "text-amber-400" : "text-slate-400"}`} />
                 LED: <strong>{r.led_state ? "ON" : "OFF"}</strong>
               </span>
               <span className="flex items-center gap-1.5">
-                <Volume2
-                  className={`w-4 h-4 ${r.buzzer_state ? "text-rose-500" : "text-slate-400"}`}
-                />
+                <Volume2 className={`w-4 h-4 ${r.buzzer_state ? "text-rose-500" : "text-slate-400"}`} />
                 Buzzer: <strong>{r.buzzer_state ? "ACTIVE" : "OFF"}</strong>
               </span>
+              <span className="inline-flex items-center gap-1 text-slate-400 font-mono">
+                <Clock className="w-3.5 h-3.5" />
+                {new Date(packet.timestamp).toLocaleTimeString()}
+              </span>
             </div>
-            <div className="font-mono text-slate-500 dark:text-slate-400">
+            <div className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
               Anomaly Index:{" "}
               <strong className="text-slate-900 dark:text-slate-100">
                 {packet.anomaly_score !== null ? `${packet.anomaly_score.toFixed(1)} / 100` : "N/A"}

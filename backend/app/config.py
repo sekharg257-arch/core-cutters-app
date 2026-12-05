@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     alert_webhook_min_severity: str = "WARNING"
     alert_cooldown_seconds: int = 60
     alert_hysteresis_frames: int = 2
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
 
     # Gemini AI Diagnostic Advisor
     gemini_api_key: str = ""

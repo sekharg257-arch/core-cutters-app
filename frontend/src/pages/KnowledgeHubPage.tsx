@@ -1,8 +1,17 @@
 import React, { useEffect, useState } from "react";
 import { BookOpen, ExternalLink, MessageSquare, Search } from "lucide-react";
 import { api } from "../api/client";
+import { AiAdvisorCard } from "../components/AiAdvisorCard";
+import { ExplainabilityPanel } from "../components/ExplainabilityPanel";
+import type { TelemetryPacket } from "../types";
 
-export function KnowledgeHubPage() {
+export function KnowledgeHubPage({
+  node1 = null,
+  node2 = null,
+}: {
+  node1?: TelemetryPacket | null;
+  node2?: TelemetryPacket | null;
+}) {
   const [curated, setCurated] = useState<
     { id: string; category: string; title: string; summary: string; notes: string }[]
   >([]);
@@ -61,8 +70,10 @@ export function KnowledgeHubPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm space-y-3">
+    <div className="space-y-4">
+      <ExplainabilityPanel node1={node1} node2={node2} />
+      <AiAdvisorCard />
+      <div className="royal-card p-5 space-y-3">
         <div className="flex items-center gap-2">
           <BookOpen className="w-5 h-5 text-indigo-500" />
           <div>

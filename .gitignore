@@ -16,3 +16,10 @@ dist/
 .pytest_cache/
 .DS_Store
 Thumbs.db
+
+backend/app/data/data sets kee/
+*.db
+*.db-wal
+*.db-shm
+.venv/
+node_modules/

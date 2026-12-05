@@ -1,0 +1,150 @@
+{
+  "generated_at": "2026-12-05T19:35:09.447841+00:00",
+  "audit_rules": {
+    "no_silent_zero_coercion": true,
+    "node2_dht11_preserved_offline": true,
+    "synthetic_and_real_strictly_separated": true,
+    "threshold_tuning_split": "validation_fold_only"
+  },
+  "included_datasets": [
+    {
+      "file": "uci_seismic_bumps.arff",
+      "domain": "Coal Mine Seismic Hazard",
+      "rows": 2584,
+      "split_strategy": "stratified_60_20_20",
+      "missing_handling": "no_silent_zero_coercion; train_fold_median_imputation"
+    },
+    {
+      "file": "uci_gas_sensor_drift_batch1.dat",
+      "domain": "Gas Concentration Drift",
+      "rows": 445,
+      "split_strategy": "stratified_60_20_20",
+      "missing_handling": "no_silent_zero_coercion; train_fold_median_imputation"
+    },
+    {
+      "file": "B_Panel_1.xlsx",
+      "domain": "Longwall/Solid Panel Structural Load & Convergence",
+      "size_mb": 9.344,
+      "split_strategy": "panel_grouped_holdout (train: B1/B2/C1/S4, val: B3, test: C2)",
+      "target_rule": "SP1..SP4 peak convergence >= train_panels_p75",
+      "leakage_guards": "SP1..SP4 excluded from predictors; XML sparse cell refs preserved",
+      "missing_handling": "NaN on omitted XML cells; train_fold_median_imputation"
+    },
+    {
+      "file": "B_Panel_2.xlsx",
+      "domain": "Longwall/Solid Panel Structural Load & Convergence",
+      "size_mb": 9.184,
+      "split_strategy": "panel_grouped_holdout (train: B1/B2/C1/S4, val: B3, test: C2)",
+      "target_rule": "SP1..SP4 peak convergence >= train_panels_p75",
+      "leakage_guards": "SP1..SP4 excluded from predictors; XML sparse cell refs preserved",
+      "missing_handling": "NaN on omitted XML cells; train_fold_median_imputation"
+    },
+    {
+      "file": "B_Panel_3.xlsx",
+      "domain": "Longwall/Solid Panel Structural Load & Convergence",
+      "size_mb": 5.653,
+      "split_strategy": "panel_grouped_holdout (train: B1/B2/C1/S4, val: B3, test: C2)",
+      "target_rule": "SP1..SP4 peak convergence >= train_panels_p75",
+      "leakage_guards": "SP1..SP4 excluded from predictors; XML sparse cell refs preserved",
+      "missing_handling": "NaN on omitted XML cells; train_fold_median_imputation"
+    },
+    {
+      "file": "C_Panel_1.xlsx",
+      "domain": "Longwall/Solid Panel Structural Load & Convergence",
+      "size_mb": 6.745,
+      "split_strategy": "panel_grouped_holdout (train: B1/B2/C1/S4, val: B3, test: C2)",
+      "target_rule": "SP1..SP4 peak convergence >= train_panels_p75",
+      "leakage_guards": "SP1..SP4 excluded from predictors; XML sparse cell refs preserved",
+      "missing_handling": "NaN on omitted XML cells; train_fold_median_imputation"
+    },
+    {
+      "file": "C_Panel_2.xlsx",
+      "domain": "Longwall/Solid Panel Structural Load & Convergence",
+      "size_mb": 6.799,
+      "split_strategy": "panel_grouped_holdout (train: B1/B2/C1/S4, val: B3, test: C2)",
+      "target_rule": "SP1..SP4 peak convergence >= train_panels_p75",
+      "leakage_guards": "SP1..SP4 excluded from predictors; XML sparse cell refs preserved",
+      "missing_handling": "NaN on omitted XML cells; train_fold_median_imputation"
+    },
+    {
+      "file": "DATA-large.CSV",
+      "domain": "Environmental Temperature/Humidity/Barometric Telemetry",
+      "size_mb": 30.136,
+      "split_strategy": "chronological_60_20_20",
+      "missing_handling": "train_fold_median_imputation + missingness_flags"
+    },
+    {
+      "file": "methane_data/methane_data.csv",
+      "domain": "Polish Underground Coal Mine Methane & Ventilation",
+      "size_mb": 1049.913,
+      "split_strategy": "chronological_60_20_20",
+      "target_rule": "max(MM263, MM264, MM256) >= 1.0% CH4",
+      "leakage_guards": "MM263/MM264/MM256 excluded from predictors; causal lags only",
+      "missing_handling": "train_fold_median_imputation + missingness_flags"
+    },
+    {
+      "file": "Solid_Panel_4.xlsx",
+      "domain": "Longwall/Solid Panel Structural Load & Convergence",
+      "size_mb": 6.674,
+      "split_strategy": "panel_grouped_holdout (train: B1/B2/C1/S4, val: B3, test: C2)",
+      "target_rule": "SP1..SP4 peak convergence >= train_panels_p75",
+      "leakage_guards": "SP1..SP4 excluded from predictors; XML sparse cell refs preserved",
+      "missing_handling": "NaN on omitted XML cells; train_fold_median_imputation"
+    },
+    {
+      "file": "vibrations.csv",
+      "domain": "Structural Micro-Vibration Waveform Windows",
+      "size_mb": 0.186,
+      "split_strategy": "chronological_segmented_windows_60_20_20",
+      "leakage_guards": "Split applied prior to windowing; instantaneous window RMS excluded from features",
+      "missing_handling": "finite_check + train_fold_median_imputation"
+    }
+  ],
+  "excluded_files": [
+    {
+      "file": "attribute_information.txt",
+      "size_mb": "0.003",
+      "reason": "Schema documentation / inspection report text."
+    },
+    {
+      "file": "Coal_Mine_ML.code-workspacenew.code-workspace",
+      "size_mb": "0.0",
+      "reason": "IDE workspace metadata file."
+    },
+    {
+      "file": "dataset-1.zip",
+      "size_mb": "56.296",
+      "reason": "Archive container; raw CSV already extracted or excluded from direct training."
+    },
+    {
+      "file": "download_cmm_emissions.xlsx",
+      "size_mb": "0.152",
+      "reason": "Regional aggregate coal mine methane inventory workbook; macro annual reporting table rather than node telemetry."
+    },
+    {
+      "file": "environment_dataset_inspection.py",
+      "size_mb": "0.003",
+      "reason": "Standalone inspection script, not raw dataset."
+    },
+    {
+      "file": "environment_dataset_inspection_report.txt",
+      "size_mb": "0.335",
+      "reason": "Schema documentation / inspection report text."
+    },
+    {
+      "file": "methane_data.zip",
+      "size_mb": "55.915",
+      "reason": "Archive container; raw CSV already extracted or excluded from direct training."
+    },
+    {
+      "file": "per-capita-carbon-monoxide-emissions-from-industry.csv",
+      "size_mb": "0.031",
+      "reason": "Annual country-level macro emissions table; incompatible with sub-minute underground mine telemetry."
+    },
+    {
+      "file": "plots.pdf",
+      "size_mb": "0.949",
+      "reason": "Reference document/paper, not sensor telemetry."
+    }
+  ]
+}

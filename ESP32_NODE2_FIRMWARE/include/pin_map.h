@@ -1,6 +1,8 @@
 #pragma once
 
 // No Node 2 GPIOs are assigned until its exact board and wiring are verified.
+// RF & Power design notes: LoRa RA-02 (433 MHz, 3.3V) NSS on GPIO 5 using TDMA slot 500..950ms (millis() % 1000);
+// 100 uF + 0.1 uF decoupling capacitors on power rails; DHT11 remains unpopulated (SENSOR_OFFLINE).
 #ifndef CORE_CUTTERS_PINMAP_APPROVED
 #define CORE_CUTTERS_PINMAP_APPROVED 0
 #endif

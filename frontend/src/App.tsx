@@ -33,6 +33,7 @@ function DashboardShell() {
   const [history, setHistory] = useState<TelemetryPacket[]>([]);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [simStatus, setSimStatus] = useState<SimulatorStatus | null>(null);
+  const [focusMode, setFocusMode] = useState(false);
 
   // Reset tab if current user's role does not permit activeTab
   useEffect(() => {
@@ -129,6 +130,14 @@ function DashboardShell() {
   const criticalNodes = packets
     .filter((p) => p.risk_level === "CRITICAL")
     .map((p) => p.node_id);
+  const overallRisk: "SAFE" | "WARNING" | "CRITICAL" | "INSUFFICIENT_DATA" =
+    criticalNodes.length > 0 || openCriticalAlerts.length > 0
+      ? "CRITICAL"
+      : packets.some((p) => p.risk_level === "WARNING")
+        ? "WARNING"
+        : packets.some((p) => p.risk_level === "SAFE")
+          ? "SAFE"
+          : "INSUFFICIENT_DATA";
   const hasLive = packets.some((p) => !p.is_simulated);
   const hasSim = packets.some((p) => p.is_simulated);
   const dataMode: "simulated" | "live" | "mixed" | "waiting" =
@@ -160,6 +169,9 @@ function DashboardShell() {
       wsState={wsState}
       criticalNodes={criticalNodes}
       openCriticalAlerts={openCriticalAlerts}
+      overallRisk={overallRisk}
+      focusMode={focusMode}
+      onToggleFocusMode={() => setFocusMode((f) => !f)}
       onAcknowledgeCritical={handleAcknowledgeCritical}
     >
       {activeTab === "overview" && (
@@ -169,6 +181,7 @@ function DashboardShell() {
           kpis={kpis}
           history={history}
           simStatus={simStatus}
+          focusMode={focusMode}
           onSimControl={handleSimControl}
           onSimPulse={handleSimPulse}
         />
@@ -190,7 +203,12 @@ function DashboardShell() {
           }}
         />
       )}
-      {activeTab === "knowledge" && <KnowledgeHubPage />}
+      {activeTab === "knowledge" && (
+        <KnowledgeHubPage
+          node1={latestByNode["node_1"] ?? null}
+          node2={latestByNode["node_2"] ?? null}
+        />
+      )}
       {activeTab === "admin" && user.role === "admin" && (
         <AdminPage
           nodeCount={nodes.length}

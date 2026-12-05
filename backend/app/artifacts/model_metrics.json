@@ -3,14 +3,14 @@
   "hybrid_model_name": "Hybrid RF + IsolationForest",
   "model_version": "3.0.0",
   "trainer_backend": "numpy_cart_fallback",
-  "trained_at": "2026-12-03T17:07:35.929929+00:00",
+  "trained_at": "2026-12-05T19:50:09.880689+00:00",
   "data_source": "synthetic_10ch_uci_calibrated_v3",
   "data_provenance": {
     "live_model_training_source": "synthetic_10ch_uci_calibrated_v3",
     "calibration_priors_from": "UCI Seismic Bumps (Coal Mine) + UCI Gas Sensor Array Drift (MOX)",
     "priors_source_file": "real_dataset_metrics.json",
     "uci_seismic_imbalance_ratio": 14.2,
-    "learned_noise_scale": 1.428,
+    "learned_noise_scale": 1.4306,
     "class_distribution": {
       "CRITICAL": 138,
       "SAFE": 1080,

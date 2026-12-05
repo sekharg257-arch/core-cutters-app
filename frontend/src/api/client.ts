@@ -296,6 +296,8 @@ export const api = {
             f1_macro: number;
             roc_auc: number;
             isolation_forest_roc_auc?: number;
+            optimal_threshold?: number;
+            calibrated_f1_macro?: number;
           }
         >;
         summary?: {

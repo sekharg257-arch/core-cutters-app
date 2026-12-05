@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Brain, Database, GitCompareArrows, Info, TrendingUp } from "lucide-react";
 import { api } from "../api/client";
 import type { TelemetryPacket } from "../types";
+import { RoyalSkeletonCard } from "./RoyalPrimitives";
 import { RiskBadge } from "./StatusBadge";
 
 function MeterBar({ label, value }: { label: string; value: number }) {
@@ -15,7 +16,10 @@ function MeterBar({ label, value }: { label: string; value: number }) {
         <span className="font-mono font-semibold">{clamped.toFixed(1)}</span>
       </div>
       <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-        <div className={`h-full rounded-full ${barColor}`} style={{ width: `${clamped}%` }} />
+        <div
+          className={`h-full rounded-full transition-[width] duration-500 ease-out ${barColor}`}
+          style={{ width: `${clamped}%` }}
+        />
       </div>
     </div>
   );
@@ -38,6 +42,8 @@ export function ExplainabilityPanel({
         f1_macro: number;
         roc_auc: number;
         isolation_forest_roc_auc?: number;
+        optimal_threshold?: number;
+        calibrated_f1_macro?: number;
       }
     >;
     summary?: {
@@ -87,7 +93,7 @@ export function ExplainabilityPanel({
   const fusedScore = exp.fused_risk_score ?? primary.anomaly_score ?? 0;
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+    <div className="royal-card p-5 animate-panel-enter">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-lg bg-indigo-500/15 text-indigo-500">
@@ -233,6 +239,22 @@ export function ExplainabilityPanel({
               <MeterBar label="Isolation Forest (Path Anomaly)" value={breakdown.isolation_forest} />
               <MeterBar label="PCA Correlation Residual" value={breakdown.pca_residual} />
               <MeterBar label="Temporal Rate-of-Change" value={breakdown.temporal_roc} />
+              {exp.cross_sensor_features && (
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
+                  <div>
+                    <span className="text-slate-500">Gas Ratio:</span>{" "}
+                    <strong>{exp.cross_sensor_features.gas_composite_ratio.toFixed(2)}x</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Struct Index:</span>{" "}
+                    <strong>{exp.cross_sensor_features.structural_energy_index.toFixed(2)}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Seismic-IMU:</span>{" "}
+                    <strong>{exp.cross_sensor_features.seismic_imu_coherence.toFixed(2)}</strong>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -289,10 +311,15 @@ export function ExplainabilityPanel({
         </div>
 
         {benchStatus === "loading" && (
-          <p className="text-xs text-slate-500">Loading real dataset validation metrics...</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <RoyalSkeletonCard rows={2} />
+            <RoyalSkeletonCard rows={2} />
+          </div>
         )}
         {benchStatus === "error" && (
-          <p className="text-xs text-rose-500">Could not load real dataset validation metrics.</p>
+          <p className="animate-error-shake text-xs text-rose-500">
+            Could not load real dataset validation metrics.
+          </p>
         )}
         {benchStatus === "ready" &&
           (!realBenchmarks?.datasets || Object.keys(realBenchmarks.datasets).length === 0) && (
@@ -323,6 +350,9 @@ export function ExplainabilityPanel({
                       RF AUC {ds.roc_auc.toFixed(3)}
                       {ds.isolation_forest_roc_auc !== undefined
                         ? ` • IsoForest AUC ${ds.isolation_forest_roc_auc.toFixed(3)}`
+                        : ""}
+                      {ds.calibrated_f1_macro !== undefined && ds.optimal_threshold !== undefined
+                        ? ` • Cal F1 ${(ds.calibrated_f1_macro * 100).toFixed(1)}% @ θ=${ds.optimal_threshold.toFixed(2)}`
                         : ""}
                     </div>
                   </div>

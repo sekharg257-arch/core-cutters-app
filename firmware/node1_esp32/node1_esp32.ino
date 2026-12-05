@@ -1,7 +1,13 @@
 /*
- * CORE CUTTERS — Node 1 Firmware (ESP32 Structural & Gas Monitoring Node)
- * Sends JSON telemetry to the Raspberry Pi 5 / FastAPI Gateway over Wi-Fi HTTP
- * (or prints JSON over Serial when USE_SERIAL_BRIDGE is enabled).
+ * CORE CUTTERS — Node 1 Firmware (ESP32 Surface / Structural & Gas Monitoring Node)
+ * Sends JSON telemetry to the Raspberry Pi 5 / FastAPI Gateway over Wi-Fi HTTP,
+ * LoRa RA-02 (433 MHz, 3.3V) TDMA slot [0..450ms], or Serial Bridge.
+ *
+ * Electrical Safety & Signal Integrity Notes:
+ * - Supply rails: 100 uF electrolytic + 0.1 uF ceramic decoupling capacitors across 3.3V/GND & 5V/GND.
+ * - Ultrasonic HC-SR04 ECHO (5V) -> 1 kOhm / 2 kOhm resistive voltage divider -> 3.3V ESP32 GPIO 18.
+ * - Ultrasonic TRIG moved off GPIO 5 -> GPIO 12 so LoRa RA-02 SPI NSS remains conflict-free on GPIO 5.
+ * - Exponential Moving Average (EMA, alpha = 0.25) denoises single-frame ADC spikes before transmit.
  */
 
 #include <WiFi.h>
@@ -16,16 +22,21 @@ const char* WIFI_PASS     = "YOUR_WIFI_PASSWORD";
 const char* INGEST_URL    = "http://192.168.1.100:8000/api/v1/telemetry/ingest";
 const char* DEVICE_KEY    = "REPLACE_WITH_UNIQUE_DEVICE_API_KEY";
 
-// ---- GPIO Pin Map (Verify against your soldered perfboard/PCB) ----
+// ---- Conflict-Free GPIO Pin Map (LoRa RA-02 NSS on GPIO 5) ----
+const int PIN_LORA_NSS    = 5;   // LoRa RA-02 (433 MHz, 3.3V) SPI NSS
 const int PIN_MQ4         = 34;  // ADC1
 const int PIN_MQ135       = 35;  // ADC1
 const int PIN_MQ2         = 32;  // ADC1
 const int PIN_PIEZO       = 33;  // ADC1
 const int PIN_SW520D      = 27;  // Tilt switch (INPUT_PULLUP)
-const int PIN_TRIG        = 5;   // Ultrasonic TRIG
-const int PIN_ECHO        = 18;  // Ultrasonic ECHO
+const int PIN_TRIG        = 12;  // Ultrasonic TRIG (moved off GPIO 5 to prevent LoRa NSS conflict)
+const int PIN_ECHO        = 18;  // Ultrasonic ECHO via 1 kOhm / 2 kOhm (5V -> 3.3V) voltage divider
 const int PIN_LED         = 2;   // Status LED
 const int PIN_BUZZER      = 15;  // Local warning buzzer
+
+const float EMA_ALPHA = 0.25f;
+bool emaInitialized = false;
+float emaMq4 = 0.0f, emaMq135 = 0.0f, emaMq2 = 0.0f, emaPiezo = 0.0f;
 
 unsigned long lastSendMs = 0;
 const unsigned long SAMPLE_INTERVAL_MS = 2500;
@@ -61,13 +72,32 @@ void setup() {
 }
 
 void loop() {
-  if (millis() - lastSendMs < SAMPLE_INTERVAL_MS) return;
-  lastSendMs = millis();
+  unsigned long nowMs = millis();
+  unsigned long tdmaSlot = nowMs % 1000UL;
+  // LoRa RA-02 TDMA Node 1 anti-collision window: [0..450ms]
+  if (tdmaSlot >= 450UL || (nowMs - lastSendMs < SAMPLE_INTERVAL_MS)) return;
+  lastSendMs = nowMs;
 
-  int mq4   = analogRead(PIN_MQ4);
-  int mq135 = analogRead(PIN_MQ135);
-  int mq2   = analogRead(PIN_MQ2);
-  int piezo = analogRead(PIN_PIEZO);
+  int rawMq4   = analogRead(PIN_MQ4);
+  int rawMq135 = analogRead(PIN_MQ135);
+  int rawMq2   = analogRead(PIN_MQ2);
+  int rawPiezo = analogRead(PIN_PIEZO);
+  if (!emaInitialized) {
+    emaMq4 = rawMq4;
+    emaMq135 = rawMq135;
+    emaMq2 = rawMq2;
+    emaPiezo = rawPiezo;
+    emaInitialized = true;
+  } else {
+    emaMq4   = EMA_ALPHA * rawMq4   + (1.0f - EMA_ALPHA) * emaMq4;
+    emaMq135 = EMA_ALPHA * rawMq135 + (1.0f - EMA_ALPHA) * emaMq135;
+    emaMq2   = EMA_ALPHA * rawMq2   + (1.0f - EMA_ALPHA) * emaMq2;
+    emaPiezo = EMA_ALPHA * rawPiezo + (1.0f - EMA_ALPHA) * emaPiezo;
+  }
+  int mq4   = (rawMq4 == 0 || rawMq4 == 4095) ? rawMq4 : (int)roundf(emaMq4);
+  int mq135 = (rawMq135 == 0 || rawMq135 == 4095) ? rawMq135 : (int)roundf(emaMq135);
+  int mq2   = (rawMq2 == 0 || rawMq2 == 4095) ? rawMq2 : (int)roundf(emaMq2);
+  int piezo = (rawPiezo == 0 || rawPiezo == 4095) ? rawPiezo : (int)roundf(emaPiezo);
   bool tilt = (digitalRead(PIN_SW520D) == LOW);
   float distCm = readUltrasonicCm();
 
