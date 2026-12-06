@@ -602,6 +602,37 @@ def _compute_feature_attributions(
     return attrs[:6]
 
 
+def _extract_worker_vitals(readings: dict[str, Any]) -> tuple[dict[str, Any] | None, bool, bool]:
+    """Evaluate optional Smart Miner Helmet/Vest vitals cleanly without affecting RF channels."""
+    w_hr = _to_float(readings.get("worker_hr_bpm"))
+    w_spo2 = _to_float(readings.get("worker_spo2_pct"))
+    w_temp = _to_float(readings.get("worker_body_temp_c"))
+    w_fall = bool(readings.get("worker_fall_detected", False))
+    w_sos = bool(readings.get("worker_sos_active", False))
+    if not (any(v is not None for v in (w_hr, w_spo2, w_temp)) or w_fall or w_sos):
+        return None, False, False
+
+    worker_critical = bool(
+        w_sos
+        or w_fall
+        or (w_spo2 is not None and w_spo2 < 90.0)
+        or (w_hr is not None and w_hr >= 145.0)
+    )
+    worker_warning = bool(
+        not worker_critical
+        and ((w_spo2 is not None and w_spo2 < 94.0) or (w_hr is not None and w_hr >= 115.0))
+    )
+    vitals = {
+        "heart_rate_bpm": w_hr,
+        "spo2_pct": w_spo2,
+        "body_temp_c": w_temp,
+        "fall_detected": w_fall,
+        "sos_active": w_sos,
+        "status": "CRITICAL" if worker_critical else ("WARNING" if worker_warning else "SAFE"),
+    }
+    return vitals, worker_critical, worker_warning
+
+
 def analyze_telemetry(
     node_id: str,
     readings: dict[str, Any],
@@ -683,7 +714,43 @@ def analyze_telemetry(
             if k in hist_feats:
                 per_feature_history[k].append(hist_feats[k])
 
+    worker_vitals, worker_critical, worker_warning = _extract_worker_vitals(readings)
+
     if len(matrix_rows) < MIN_BASELINE_SAMPLES:
+        if worker_critical:
+            return (
+                92.0,
+                "CRITICAL",
+                {
+                    "model": MODEL_NAME,
+                    "model_name": MODEL_NAME,
+                    "model_version": MODEL_VERSION,
+                    "training_accuracy": training_accuracy,
+                    "confidence": 90.0,
+                    "rf_probability": 0.0,
+                    "rf_hazard_score": 0.0,
+                    "rf_predicted_class": "CRITICAL",
+                    "rf_class_probabilities": {"SAFE": 0.05, "WARNING": 0.10, "CRITICAL": 0.85},
+                    "anomaly_score": 92.0,
+                    "fused_risk_score": 92.0,
+                    "noise_filtered_channels": [],
+                    "worker_vitals": worker_vitals,
+                    "summary": (
+                        f"Worker SOS / Fall alert on Smart Wearable (HR={worker_vitals['heart_rate_bpm'] or '--'} BPM, "
+                        f"SpO2={worker_vitals['spo2_pct'] or '--'}%) — immediate mine rescue dispatch required."
+                    ),
+                    "top_contributors": [],
+                    "domain_scores": {"gas": 0.0, "structural": 0.0, "environment": 0.0},
+                    "domain_risk_index": {"gas": 0.0, "structural": 0.0, "environment": 0.0},
+                    "detector_breakdown": {"isolation_forest": 0.0, "pca_residual": 0.0, "temporal_roc": 0.0},
+                    "temporal_alerts": ["WORKER_WEARABLE_SOS"],
+                    "cross_node": {"correlated": False, "summary": "Immediate wearable emergency override"},
+                    "fault_sensors": fault_sensors,
+                    "offline_sensors": offline_sensors,
+                    "baseline_samples": len(matrix_rows),
+                    "disclaimer": DISCLAIMER,
+                },
+            )
         warmup_conf = round((len(matrix_rows) / MIN_BASELINE_SAMPLES) * 35.0, 1)
         return (
             None,
@@ -804,9 +871,15 @@ def analyze_telemetry(
             cross_correlated = True
             cross_summary = "Cross-node gas elevation detected across Node 1 & Node 2 MQ-2 channels"
 
+    if worker_critical:
+        fused_risk_score = max(fused_risk_score, 90.0)
+    elif worker_warning:
+        fused_risk_score = max(fused_risk_score, 66.0)
+
     elevated_domains = sum(1 for val in domain_max.values() if val >= warn_z)
     if (
-        max_z >= crit_z
+        worker_critical
+        or max_z >= crit_z
         or fused_risk_score >= crit_score
         or unsupervised_score >= crit_score
         or (rf_out["available"] and rf_out["rf_predicted_class"] == "CRITICAL" and rf_out["rf_class_probabilities"]["CRITICAL"] >= 0.70 and max_z >= warn_z)
@@ -815,7 +888,8 @@ def analyze_telemetry(
     ):
         risk_level = "CRITICAL"
     elif (
-        max_z >= warn_z
+        worker_warning
+        or max_z >= warn_z
         or fused_risk_score >= warn_score
         or unsupervised_score >= warn_score
         or tilt_triggered
@@ -833,6 +907,11 @@ def analyze_telemetry(
             )
         else:
             headline = "All active channels within learned baseline envelope."
+    elif worker_critical and worker_vitals is not None:
+        headline = (
+            f"Worker SOS / Fall alert on Smart Wearable (HR={worker_vitals['heart_rate_bpm'] or '--'} BPM, "
+            f"SpO2={worker_vitals['spo2_pct'] or '--'}%) — immediate mine rescue dispatch required."
+        )
     else:
         top_reason = contributors[0]["summary"] if contributors else "Sensor fault detected"
         if fault_sensors and max_z < warn_z:
@@ -884,6 +963,7 @@ def analyze_telemetry(
         "noise_filtered_channels": noise_filtered_channels,
         "feature_attributions": feature_attributions,
         "microseismic_fft": microseismic_fft,
+        "worker_vitals": worker_vitals,
         "summary": headline,
         "top_contributors": contributors[:4],
         "domain_scores": {k: round(v, 2) for k, v in domain_max.items()},

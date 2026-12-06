@@ -1,14 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { ArrowLeft, Eye, EyeOff, KeyRound, UserPlus } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, KeyRound, Mail, UserPlus } from "lucide-react";
 import { api } from "../api/client";
 import { RoyalShieldEmblem } from "../components/RoyalPrimitives";
 import { useAuth } from "../context/AuthContext";
-
-const DEMO_ACCOUNTS = [
-  { label: "Admin", email: "admin@corecutters.local", pass: "Admin@1234", desc: "Full Control (6 tabs)" },
-  { label: "Operator", email: "operator@corecutters.local", pass: "Operator@1234", desc: "Ops & Alerts (5 tabs)" },
-  { label: "Viewer", email: "viewer@corecutters.local", pass: "Viewer@1234", desc: "Read-Only (3 tabs)" },
-];
 
 export function LoginPage({
   initialMode = "login",
@@ -25,7 +19,10 @@ export function LoginPage({
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
-  const [demoMode, setDemoMode] = useState(false);
+  const [googleConfig, setGoogleConfig] = useState<{
+    enabled: boolean;
+    message: string;
+  }>({ enabled: false, message: "" });
 
   // Register fields
   const [fullName, setFullName] = useState("");
@@ -34,9 +31,9 @@ export function LoginPage({
   const [regPassword, setRegPassword] = useState("");
   const [regConfirm, setRegConfirm] = useState("");
 
-  // Forgot/Reset fields
+  // OTP Recovery fields
   const [forgotIdent, setForgotIdent] = useState("");
-  const [resetToken, setResetToken] = useState("");
+  const [otpCode, setOtpCode] = useState("");
   const [newResetPass, setNewResetPass] = useState("");
 
   const [error, setError] = useState<string | null>(null);
@@ -45,8 +42,8 @@ export function LoginPage({
 
   useEffect(() => {
     api
-      .getSystemInfo()
-      .then((info) => setDemoMode(info.demo_mode))
+      .getGoogleAuthConfig()
+      .then((cfg) => setGoogleConfig({ enabled: cfg.enabled, message: cfg.message }))
       .catch(() => {});
   }, []);
 
@@ -67,6 +64,21 @@ export function LoginPage({
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleGoogleOAuth = () => {
+    setError(null);
+    setInfoMsg(null);
+    if (!googleConfig.enabled) {
+      setInfoMsg(
+        googleConfig.message ||
+          "Google OAuth2 sign-in requires GOOGLE_CLIENT_ID in backend .env. Use Email / 8-Char ID or Gmail OTP recovery meanwhile."
+      );
+      return;
+    }
+    setInfoMsg(
+      "Google OAuth2 client ID is active. Complete sign-in via your organization's configured Google Identity flow."
+    );
   };
 
   const handleRegister = async (e: React.FormEvent) => {
@@ -96,52 +108,73 @@ export function LoginPage({
     }
   };
 
-  const handleForgot = async (e: React.FormEvent) => {
+  const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setInfoMsg(null);
     setSubmitting(true);
     try {
-      const res = await api.forgotPassword(forgotIdent.trim());
-      setInfoMsg(
-        res.dev_reset_token
-          ? `${res.message} Dev recovery token: ${res.dev_reset_token}`
-          : res.message
-      );
-      if (res.dev_reset_token) setResetToken(res.dev_reset_token);
+      const res = await api.requestRecoveryOtp(forgotIdent.trim());
+      if (res.demo_otp) {
+        setOtpCode(res.demo_otp);
+        setInfoMsg(`${res.message} OTP: ${res.demo_otp}`);
+      } else {
+        setInfoMsg(res.message);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not process reset request.");
+      setError(err instanceof Error ? err.message : "Could not send recovery OTP.");
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleReset = async (e: React.FormEvent) => {
+  const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setInfoMsg(null);
+    if (newResetPass.length < 8) {
+      setError("New password must be at least 8 characters.");
+      return;
+    }
     setSubmitting(true);
     try {
-      const res = await api.resetPassword(resetToken.trim(), newResetPass);
+      const res = await api.verifyRecoveryOtp(forgotIdent.trim(), otpCode.trim(), newResetPass);
       setInfoMsg(res.message);
+      setOtpCode("");
+      setNewResetPass("");
       setMode("login");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Password reset failed.");
+      setError(err instanceof Error ? err.message : "OTP verification failed.");
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-8 bg-[#FAF8F2] dark:bg-[#070B19]">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-violet-500/30 bg-white dark:bg-[#0F172A]/95 p-7 shadow-xl space-y-5 animate-modal-enter">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <RoyalShieldEmblem size="md" />
+    <div
+      className="min-h-screen relative overflow-hidden flex items-center justify-center px-4 py-8 bg-[#070B19] text-slate-100"
+      style={{
+        backgroundImage:
+          "radial-gradient(circle at 18% 12%, rgba(139, 92, 246, 0.24), transparent 42%), radial-gradient(circle at 82% 85%, rgba(245, 158, 11, 0.16), transparent 38%)",
+      }}
+    >
+      {/* Subtle animated ambient orbs */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="animate-ambient-float absolute top-10 left-[12%] w-64 h-64 rounded-full bg-violet-600/15 blur-3xl" />
+        <div
+          className="animate-ambient-float absolute bottom-12 right-[12%] w-64 h-64 rounded-full bg-amber-500/10 blur-3xl"
+          style={{ animationDelay: "1.6s" }}
+        />
+      </div>
+
+      <div className="relative z-10 w-full max-w-md rounded-2xl border border-amber-500/35 bg-[#0F172A]/90 backdrop-blur-xl p-7 shadow-2xl shadow-violet-950/60 space-y-5 animate-modal-enter royal-glass-sweep">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 whitespace-nowrap">
+            <RoyalShieldEmblem size="md" floating />
             <div>
-              <h1 className="text-xl font-bold tracking-tight">CORE CUTTERS</h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Multi-Tenant Mine Monitoring SaaS
+              <h1 className="text-xl font-bold tracking-tight text-white">CORE CUTTERS</h1>
+              <p className="text-xs text-slate-300">
+                Luminous Royal Mine Safety Console
               </p>
             </div>
           </div>
@@ -149,7 +182,7 @@ export function LoginPage({
             <button
               type="button"
               onClick={onBackToLanding}
-              className="royal-btn flex items-center gap-1 text-xs text-slate-500 hover:text-amber-500"
+              className="royal-btn flex items-center gap-1 text-xs text-slate-300 hover:text-amber-400 whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Home
             </button>
@@ -157,17 +190,17 @@ export function LoginPage({
         </div>
 
         {/* Auth mode switcher */}
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#070B19] text-xs font-semibold">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#070B19]/90 border border-slate-800 text-xs font-semibold">
           <button
             type="button"
             onClick={() => {
               setMode("login");
               setError(null);
             }}
-            className={`royal-btn py-2 rounded-lg ${
+            className={`royal-btn whitespace-nowrap py-2 px-2 rounded-lg ${
               mode === "login"
-                ? "bg-white dark:bg-[#1E293B] shadow text-amber-600 dark:text-amber-400 border border-amber-500/30"
-                : "text-slate-500"
+                ? "bg-[#1E293B] shadow text-amber-400 border border-amber-500/35"
+                : "text-slate-400 hover:text-slate-200"
             }`}
           >
             Sign In
@@ -178,10 +211,10 @@ export function LoginPage({
               setMode("register");
               setError(null);
             }}
-            className={`royal-btn py-2 rounded-lg ${
+            className={`royal-btn whitespace-nowrap py-2 px-2 rounded-lg ${
               mode === "register"
-                ? "bg-white dark:bg-[#1E293B] shadow text-amber-600 dark:text-amber-400 border border-amber-500/30"
-                : "text-slate-500"
+                ? "bg-[#1E293B] shadow text-amber-400 border border-amber-500/35"
+                : "text-slate-400 hover:text-slate-200"
             }`}
           >
             Register Org
@@ -192,10 +225,10 @@ export function LoginPage({
               setMode("forgot");
               setError(null);
             }}
-            className={`royal-btn py-2 rounded-lg ${
+            className={`royal-btn whitespace-nowrap py-2 px-2 rounded-lg ${
               mode === "forgot"
-                ? "bg-white dark:bg-[#1E293B] shadow text-amber-600 dark:text-amber-400 border border-amber-500/30"
-                : "text-slate-500"
+                ? "bg-[#1E293B] shadow text-amber-400 border border-amber-500/35"
+                : "text-slate-400 hover:text-slate-200"
             }`}
           >
             Recover
@@ -203,146 +236,181 @@ export function LoginPage({
         </div>
 
         {sessionMessage && !error && (
-          <div className="p-3 rounded-lg bg-amber-500/15 border border-amber-500/30 text-xs text-amber-600 dark:text-amber-300 font-medium">
+          <div className="p-3 rounded-lg bg-amber-500/15 border border-amber-500/35 text-xs text-amber-300 font-medium">
             {sessionMessage}
           </div>
         )}
         {error && (
-          <div key={error} className="animate-error-shake p-3 rounded-lg bg-rose-500/15 border border-rose-500/30 text-xs text-rose-500 font-medium">
+          <div
+            key={error}
+            className="animate-error-shake p-3 rounded-lg bg-rose-500/15 border border-rose-500/40 text-xs text-rose-300 font-medium"
+          >
             {error}
           </div>
         )}
         {infoMsg && (
-          <div className="animate-safe-pulse p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-500 break-all">
+          <div className="animate-safe-pulse p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-xs text-emerald-300 break-words">
             {infoMsg}
           </div>
         )}
 
         {mode === "login" && (
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold mb-1.5">
-                Email, Username, or 8-Char User ID
-              </label>
-              <input
-                type="text"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                placeholder="e.g. king@mine.com or CC8X4K2P"
-                autoComplete="username"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold mb-1.5">Password</label>
-              <div className="relative">
+          <div className="space-y-4">
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-200 mb-1.5">
+                  Email, Username, or 8-Char User ID
+                </label>
                 <input
-                  type={showPass ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3.5 py-2.5 pr-10 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  placeholder="Enter password"
-                  autoComplete="current-password"
+                  type="text"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-700 bg-[#1E293B]/90 text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+                  placeholder="e.g. operator@corecutters.local or CC8X4K2P"
+                  autoComplete="username"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-200 mb-1.5">Password</label>
+                <div className="relative">
+                  <input
+                    type={showPass ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full px-3.5 py-2.5 pr-10 rounded-lg border border-slate-700 bg-[#1E293B]/90 text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    placeholder="Enter password"
+                    autoComplete="current-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass((s) => !s)}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-amber-300"
+                    aria-label="Toggle password visibility"
+                  >
+                    {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between text-xs">
+                <label className="inline-flex items-center gap-2 text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="accent-amber-500"
+                  />
+                  Remember me
+                </label>
                 <button
                   type="button"
-                  onClick={() => setShowPass((s) => !s)}
-                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-200"
-                  aria-label="Toggle password visibility"
+                  onClick={() => {
+                    setError(null);
+                    setMode("forgot");
+                  }}
+                  className="text-amber-400 hover:text-amber-300 hover:underline font-medium"
                 >
-                  {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  Forgot password?
                 </button>
               </div>
-            </div>
 
-            <div className="flex items-center justify-between text-xs">
-              <label className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                />
-                Remember me
-              </label>
               <button
-                type="button"
-                onClick={() => setMode("forgot")}
-                className="text-indigo-500 hover:underline font-medium"
+                type="submit"
+                disabled={submitting}
+                className="royal-btn w-full py-2.5 rounded-xl bg-gradient-to-r from-violet-600 via-purple-600 to-amber-500 hover:from-violet-500 hover:to-amber-400 disabled:opacity-50 text-white text-sm font-semibold shadow-lg shadow-violet-900/40"
               >
-                Forgot password?
+                {submitting ? "Signing in..." : "Sign In"}
               </button>
+            </form>
+
+            <div className="relative flex items-center py-0.5">
+              <div className="flex-grow border-t border-slate-800" />
+              <span className="mx-3 text-[11px] uppercase tracking-wider text-slate-400">or</span>
+              <div className="flex-grow border-t border-slate-800" />
             </div>
 
             <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-semibold transition"
+              type="button"
+              onClick={handleGoogleOAuth}
+              className="royal-btn w-full flex items-center justify-center gap-2.5 py-2.5 rounded-xl border border-slate-700 bg-[#1E293B]/70 hover:bg-[#1E293B] hover:border-amber-500/40 text-xs font-semibold text-slate-100"
             >
-              {submitting ? "Signing in..." : "Sign In"}
+              <Mail className="w-4 h-4 text-amber-400" />
+              <span>Continue with Google / Gmail</span>
+              <span
+                className={`ml-1 px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                  googleConfig.enabled
+                    ? "bg-emerald-500/20 text-emerald-300"
+                    : "bg-slate-800 text-slate-400"
+                }`}
+              >
+                {googleConfig.enabled ? "ACTIVE" : "SETUP"}
+              </span>
             </button>
-          </form>
+          </div>
         )}
 
         {mode === "register" && (
           <form onSubmit={handleRegister} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold mb-1">Full Name</label>
+              <label className="block text-xs font-semibold text-slate-200 mb-1">Full Name</label>
               <input
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="King Mining"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                placeholder="Mine Safety Engineer"
+                className="w-full px-3 py-2 rounded-lg border border-slate-700 bg-[#1E293B]/90 text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Work Email</label>
+              <label className="block text-xs font-semibold text-slate-200 mb-1">Work / Gmail Email</label>
               <input
                 required
                 type="email"
                 value={regEmail}
                 onChange={(e) => setRegEmail(e.target.value)}
-                placeholder="king@mine.com"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                placeholder="operator@gmail.com"
+                className="w-full px-3 py-2 rounded-lg border border-slate-700 bg-[#1E293B]/90 text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Organization / Mine Name</label>
+              <label className="block text-xs font-semibold text-slate-200 mb-1">
+                Organization / Mine Name
+              </label>
               <input
                 required
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
-                placeholder="King Coal Operations"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                placeholder="Jharia Collieries Sector A"
+                className="w-full px-3 py-2 rounded-lg border border-slate-700 bg-[#1E293B]/90 text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-xs font-semibold mb-1">Password (8+)</label>
+                <label className="block text-xs font-semibold text-slate-200 mb-1">Password (8+)</label>
                 <input
                   required
                   type="password"
                   value={regPassword}
                   onChange={(e) => setRegPassword(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-700 bg-[#1E293B]/90 text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Confirm</label>
+                <label className="block text-xs font-semibold text-slate-200 mb-1">Confirm</label>
                 <input
                   required
                   type="password"
                   value={regConfirm}
                   onChange={(e) => setRegConfirm(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-700 bg-[#1E293B]/90 text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
                 />
               </div>
             </div>
             <button
               type="submit"
               disabled={submitting}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-semibold"
+              className="royal-btn w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-amber-500 hover:from-violet-500 hover:to-amber-400 disabled:opacity-50 text-white text-sm font-semibold"
             >
               <UserPlus className="w-4 h-4" />
               {submitting ? "Creating Organization..." : "Create Organization & Sign In"}
@@ -352,34 +420,39 @@ export function LoginPage({
 
         {mode === "forgot" && (
           <div className="space-y-4">
-            <form onSubmit={handleForgot} className="space-y-2.5">
-              <label className="block text-xs font-semibold">
-                Email, Username, or 8-Char User ID
+            <form onSubmit={handleRequestOtp} className="space-y-2.5">
+              <label className="block text-xs font-semibold text-slate-200">
+                Gmail, Username, or 8-Char User ID
               </label>
               <input
                 required
                 value={forgotIdent}
                 onChange={(e) => setForgotIdent(e.target.value)}
-                placeholder="king@mine.com"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                placeholder="operator@gmail.com"
+                className="w-full px-3 py-2 rounded-lg border border-slate-700 bg-[#1E293B]/90 text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
               />
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold"
+                className="royal-btn w-full flex items-center justify-center gap-1.5 py-2 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-xs font-semibold"
               >
-                Request Recovery Token
+                <Mail className="w-3.5 h-3.5" />
+                Send 6-Digit Recovery OTP via Gmail
               </button>
             </form>
 
-            <form onSubmit={handleReset} className="space-y-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
-              <label className="block text-xs font-semibold">Reset Token & New Password (8+)</label>
+            <form onSubmit={handleVerifyOtp} className="space-y-2.5 pt-3 border-t border-slate-800">
+              <label className="block text-xs font-semibold text-slate-200">
+                6-Digit OTP Code &amp; New Password (8+)
+              </label>
               <input
                 required
-                value={resetToken}
-                onChange={(e) => setResetToken(e.target.value)}
-                placeholder="Paste reset token"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono"
+                maxLength={6}
+                pattern="\d{6}"
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value)}
+                placeholder="6-digit OTP (e.g. 482910)"
+                className="w-full px-3 py-2 rounded-lg border border-slate-700 bg-[#1E293B]/90 text-amber-300 placeholder-slate-400 text-xs font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-violet-500"
               />
               <input
                 required
@@ -387,41 +460,17 @@ export function LoginPage({
                 value={newResetPass}
                 onChange={(e) => setNewResetPass(e.target.value)}
                 placeholder="New password (min 8 chars)"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                className="w-full px-3 py-2 rounded-lg border border-slate-700 bg-[#1E293B]/90 text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
               />
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
+                className="royal-btn w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-amber-500 hover:from-violet-500 hover:to-amber-400 text-white text-xs font-semibold"
               >
                 <KeyRound className="w-3.5 h-3.5" />
-                Reset Password
+                Verify OTP &amp; Reset Password
               </button>
             </form>
-          </div>
-        )}
-
-        {demoMode && mode === "login" && (
-          <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
-            <p className="text-xs font-semibold text-slate-500 mb-2">
-              Quick-Fill Role Comparison (Evaluation Mode):
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.label}
-                  type="button"
-                  onClick={() => {
-                    setIdentifier(acc.email);
-                    setPassword(acc.pass);
-                  }}
-                  className="p-2 rounded-lg text-left border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  <div className="text-xs font-bold">{acc.label}</div>
-                  <div className="text-[10px] text-slate-500">{acc.desc}</div>
-                </button>
-              ))}
-            </div>
           </div>
         )}
       </div>

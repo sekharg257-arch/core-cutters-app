@@ -73,6 +73,79 @@ export function KnowledgeHubPage({
     <div className="space-y-4">
       <ExplainabilityPanel node1={node1} node2={node2} />
       <AiAdvisorCard />
+
+      {/* Architecture Pipeline, Risk Levels & 4-Phase Roadmap */}
+      <div className="royal-card p-5 space-y-5">
+        <div>
+          <h3 className="text-base font-bold">End-to-End Signal &amp; AI Pipeline Architecture</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Distributed underground ESP32 nodes communicate over 433 MHz LoRa SX1262 / RA-02 TDMA slots
+            to the Raspberry Pi 5 edge gateway and Surface Monitoring Console.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div className="p-3.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 space-y-1">
+            <div className="font-bold text-emerald-500">SAFE (Green Band)</div>
+            <p className="text-slate-600 dark:text-slate-300">
+              All active gas, structural strain, displacement, and vibration channels remain within
+              calibrated baseline envelopes; single-frame noise spikes smoothed cleanly.
+            </p>
+          </div>
+          <div className="p-3.5 rounded-lg border border-amber-500/40 bg-amber-500/10 space-y-1">
+            <div className="font-bold text-amber-400">WARNING (Amber Band)</div>
+            <p className="text-slate-600 dark:text-slate-300">
+              Elevated gas concentration gradient, moderate roof strain drift, Page-Hinkley baseline
+              shift, or pinned sensor fault detected; operator verification required.
+            </p>
+          </div>
+          <div className="p-3.5 rounded-lg border border-rose-500/40 bg-rose-500/10 space-y-1">
+            <div className="font-bold text-rose-500">CRITICAL (Crimson Band)</div>
+            <p className="text-slate-600 dark:text-slate-300">
+              Multi-domain hazard, cross-node correlation, rapid roof convergence velocity, or Smart
+              Wearable SOS/fall detected — triggers audible siren, Gmail/Telegram alerts, and egress guidance.
+            </p>
+          </div>
+        </div>
+
+        <div>
+          <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-2">
+            4-Phase Platform Scalability Roadmap
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            {[
+              {
+                phase: "Phase 1",
+                title: "Multi-Node Real-Time Monitoring",
+                desc: "Dual ESP32 structural/gas telemetry with explicit SENSOR_OFFLINE & CHECK PIN guards.",
+              },
+              {
+                phase: "Phase 2",
+                title: "Edge Intelligence & AI/ML",
+                desc: "Hybrid Random Forest + Isolation Forest + Page-Hinkley + Fukuzono 1/v forecasting.",
+              },
+              {
+                phase: "Phase 3",
+                title: "LoRa Network & Scalability",
+                desc: "433 MHz TDMA slot scheduling scaling seamlessly to Node N gallery repeaters.",
+              },
+              {
+                phase: "Phase 4",
+                title: "Smart Miner Safety Platform",
+                desc: "Smart Helmet/Vest vitals (HR, SpO2, body temp, fall/SOS) + Gmail/Telegram alerts.",
+              },
+            ].map((item) => (
+              <div key={item.phase} className="p-3 rounded-lg royal-surface-elevated space-y-1">
+                <div className="text-[10px] font-mono font-bold uppercase text-violet-400">
+                  {item.phase}
+                </div>
+                <div className="font-bold text-slate-900 dark:text-slate-100">{item.title}</div>
+                <p className="text-slate-600 dark:text-slate-400">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
       <div className="royal-card p-5 space-y-3">
         <div className="flex items-center gap-2">
           <BookOpen className="w-5 h-5 text-indigo-500" />

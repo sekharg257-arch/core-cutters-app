@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Building2, Copy, Cpu, KeyRound, MapPin, RefreshCw, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { api } from "../api/client";
+import { GmailQuickDispatchPanel } from "../components/GmailQuickDispatchPanel";
 import { useAuth } from "../context/AuthContext";
 import type { GeneratedCredentials, RoleType, SiteItem, User } from "../types";
 
@@ -538,6 +539,8 @@ export function AdminPage({
           </button>
         </div>
       </div>
+
+      <GmailQuickDispatchPanel />
 
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

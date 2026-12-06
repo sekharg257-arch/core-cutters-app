@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Download, FileText, History } from "lucide-react";
+import { CheckCircle2, Download, FileText, History, Mail } from "lucide-react";
 import { api } from "../api/client";
+import { GmailQuickDispatchPanel } from "../components/GmailQuickDispatchPanel";
 import { useAuth } from "../context/AuthContext";
 import type { AlertItem, AuditLogItem } from "../types";
 
@@ -13,7 +14,7 @@ export function AlertsPage({
 }) {
   const { user } = useAuth();
   const canManage = user?.role === "admin" || user?.role === "operator";
-  const [subTab, setSubTab] = useState<"alerts" | "audit">("alerts");
+  const [subTab, setSubTab] = useState<"alerts" | "audit" | "gmail">("alerts");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [noteById, setNoteById] = useState<Record<number, string>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -94,6 +95,17 @@ export function AlertsPage({
             <History className="w-3.5 h-3.5" />
             Operator Audit Trail
           </button>
+          <button
+            onClick={() => setSubTab("gmail")}
+            className={`royal-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${
+              subTab === "gmail"
+                ? "bg-gradient-to-r from-violet-600 to-amber-500 text-white"
+                : "border border-slate-300 dark:border-slate-700"
+            }`}
+          >
+            <Mail className="w-3.5 h-3.5" />
+            Gmail &amp; Quick Dispatch
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -136,7 +148,9 @@ export function AlertsPage({
         </div>
       </div>
 
-      {subTab === "audit" ? (
+      {subTab === "gmail" ? (
+        <GmailQuickDispatchPanel />
+      ) : subTab === "audit" ? (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">

@@ -11,6 +11,7 @@ SCENARIO_DESCRIPTIONS: dict[str, str] = {
     "structural_vibration": "Simulated rock-vibration, strain shift, tilt & displacement change on Node 1",
     "sensor_fault": "Simulated ADC rail saturation (4095) and invalid DHT11 reading on Node 1",
     "critical_combined": "Simulated multi-domain gas + structural critical anomaly",
+    "worker_sos": "Simulated Smart Helmet / Vest SOS (Worker Fall, Heart Rate Spike & SpO2 Drop)",
 }
 
 
@@ -19,7 +20,7 @@ class TelemetrySimulator:
 
     def __init__(self, seed: int | None = None) -> None:
         self._rng = random.Random(seed)
-        self.running: bool = True
+        self.running: bool = False
         self.scenario: str = "normal"
         self.interval_seconds: float = 2.5
         self.ticks_generated: int = 0
@@ -60,6 +61,11 @@ class TelemetrySimulator:
             "mq2_adc": round(self._jitter(560, 24)),
             "temp_c": self._jitter(27.8, 0.4) if dht11_node2_active else None,
             "humidity_pct": self._jitter(62.0, 1.4) if dht11_node2_active else None,
+            "worker_hr_bpm": round(self._jitter(78, 4)),
+            "worker_spo2_pct": self._jitter(98.2, 0.5),
+            "worker_body_temp_c": self._jitter(36.8, 0.2),
+            "worker_fall_detected": False,
+            "worker_sos_active": False,
             "led_state": False,
             "buzzer_state": False,
         }
@@ -70,6 +76,8 @@ class TelemetrySimulator:
             n1["mq2_adc"] = round(self._jitter(1950, 120))
             n1["led_state"] = True
             n2["mq2_adc"] = round(self._jitter(1820, 110))
+            n2["worker_hr_bpm"] = round(self._jitter(112, 6))
+            n2["worker_spo2_pct"] = self._jitter(94.1, 0.6)
             n2["led_state"] = True
         elif sc == "structural_vibration":
             n1["piezo_adc"] = round(self._jitter(2450, 280))
@@ -95,6 +103,17 @@ class TelemetrySimulator:
             n1["led_state"] = True
             n1["buzzer_state"] = True
             n2["mq2_adc"] = round(self._jitter(2400, 120))
+            n2["worker_hr_bpm"] = round(self._jitter(136, 8))
+            n2["worker_spo2_pct"] = self._jitter(90.5, 0.8)
+            n2["led_state"] = True
+            n2["buzzer_state"] = True
+        elif sc == "worker_sos":
+            n2["mq2_adc"] = round(self._jitter(1150, 80))
+            n2["worker_hr_bpm"] = round(self._jitter(152, 7))
+            n2["worker_spo2_pct"] = self._jitter(88.4, 0.9)
+            n2["worker_body_temp_c"] = self._jitter(38.4, 0.3)
+            n2["worker_fall_detected"] = True
+            n2["worker_sos_active"] = True
             n2["led_state"] = True
             n2["buzzer_state"] = True
 

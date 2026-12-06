@@ -8,12 +8,17 @@ import type {
   ForecastResponse,
   GatewayItem,
   GeneratedCredentials,
+  GmailAlertConfig,
+  GmailInboxMessage,
   NodeConfigItem,
   Organization,
   RoleType,
   ScenarioType,
+  SecurityAuditReport,
   SimulatorStatus,
   SiteItem,
+  SurfaceWeatherReport,
+  SystemTelemetryReport,
   TelemetryPacket,
   User,
   WebhookConfig,
@@ -155,6 +160,30 @@ export const api = {
     request<{ status: string; message: string }>("/api/v1/auth/reset-password", {
       method: "POST",
       body: JSON.stringify({ token, new_password }),
+    }),
+
+  getGoogleAuthConfig: () =>
+    request<{ enabled: boolean; client_id: string; provider: string; message: string }>(
+      "/api/v1/auth/google/config"
+    ),
+
+  requestRecoveryOtp: (identifier: string) =>
+    request<{
+      accepted: boolean;
+      email_sent: boolean;
+      delivery_mode: string;
+      masked_email: string | null;
+      message: string;
+      demo_otp?: string;
+    }>("/api/v1/auth/recover/request-otp", {
+      method: "POST",
+      body: JSON.stringify({ identifier }),
+    }),
+
+  verifyRecoveryOtp: (identifier: string, otp: string, new_password: string) =>
+    request<{ status: string; message: string }>("/api/v1/auth/recover/verify-otp", {
+      method: "POST",
+      body: JSON.stringify({ identifier, otp, new_password }),
     }),
 
   changePassword: (current_password: string, new_password: string) =>
@@ -646,4 +675,114 @@ export const api = {
       `/api/v1/telemetry/stress-test?scenario=${encodeURIComponent(scenario)}`,
       { method: "POST" }
     ),
+
+  getGmailConfig: () => request<GmailAlertConfig>("/api/v1/notifications/gmail-config"),
+
+  updateGmailConfig: (payload: GmailAlertConfig) =>
+    request<GmailAlertConfig>("/api/v1/notifications/gmail-config", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  testGmail: (recipient?: string, kind: "hazard" | "shift_summary" = "hazard") =>
+    request<{
+      delivered: boolean;
+      mode: string;
+      detail: string;
+      setup_instructions?: string;
+    }>("/api/v1/notifications/test-gmail", {
+      method: "POST",
+      body: JSON.stringify({ recipient: recipient || null, kind }),
+    }),
+
+  testWebhookDirect: (url?: string, format?: WebhookConfig["format"]) =>
+    request<{ delivered: boolean; detail: string; format: string }>(
+      "/api/v1/notifications/webhook-test",
+      {
+        method: "POST",
+        body: JSON.stringify({ url: url || null, format: format || null }),
+      }
+    ),
+
+  getSurfaceWeather: () =>
+    request<SurfaceWeatherReport>("/api/v1/environment/surface-weather"),
+
+  downloadTelemetryExport: async (
+    format: "csv" | "json",
+    nodeId = "all",
+    mode: "all" | "simulated" | "live" = "all"
+  ) => {
+    const res = await authFetch(
+      `/api/v1/telemetry/export?format=${format}&node_id=${encodeURIComponent(nodeId)}&mode=${mode}`
+    );
+    if (!res.ok) throw new Error(`Failed to export ${format.toUpperCase()} telemetry`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `core_cutters_telemetry.${format}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  getGmailInbox: (limit = 15, q = "") =>
+    request<{
+      configured: boolean;
+      mode: string;
+      detail?: string;
+      setup_instructions?: string;
+      messages: GmailInboxMessage[];
+      count: number;
+    }>(`/api/v1/gmail/inbox?limit=${limit}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`),
+
+  sendGmail: (to: string, subject: string, body: string) =>
+    request<{ delivered: boolean; mode: string; detail: string; setup_instructions?: string }>(
+      "/api/v1/gmail/send",
+      {
+        method: "POST",
+        body: JSON.stringify({ to, subject, body }),
+      }
+    ),
+
+  testGmailConnection: () =>
+    request<{
+      imap_ok: boolean;
+      imap_detail: string;
+      smtp: { delivered: boolean; mode: string; detail: string; setup_instructions?: string };
+    }>("/api/v1/gmail/test", { method: "POST" }),
+
+  syncGmailCommands: () =>
+    request<{
+      mode: string;
+      scanned: number;
+      commands_logged: number;
+      commands: { id: string; subject: string; sender: string; keywords: string[] }[];
+    }>("/api/v1/gmail/sync-commands", { method: "POST" }),
+
+  squirtAlert: (payload: {
+    title: string;
+    message: string;
+    severity: "WARNING" | "CRITICAL";
+    node_id: string;
+  }) =>
+    request<{
+      dispatched: boolean;
+      channels: Record<string, Record<string, unknown>>;
+    }>("/api/v1/ops/squirt-alert", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getSecurityAudit: () => request<SecurityAuditReport>("/api/v1/ops/security-audit"),
+
+  queueOpsNodeCommand: (node_id: string, command: string, reason = "") =>
+    request<{ id: number; node_id: string; command: string; status: string; issued_by: string }>(
+      "/api/v1/ops/node-command",
+      {
+        method: "POST",
+        body: JSON.stringify({ node_id, command, reason }),
+      }
+    ),
+
+  getSystemTelemetry: () => request<SystemTelemetryReport>("/api/v1/ops/system-telemetry"),
 };

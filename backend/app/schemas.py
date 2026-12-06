@@ -14,6 +14,7 @@ ScenarioType = Literal[
     "structural_vibration",
     "sensor_fault",
     "critical_combined",
+    "worker_sos",
 ]
 
 
@@ -366,8 +367,38 @@ class NodeCreateRequest(BaseModel):
 class WebhookConfigSchema(BaseModel):
     enabled: bool = False
     url: str = Field(default="", max_length=500)
-    format: Literal["ntfy", "slack", "discord", "json"] = "ntfy"
+    format: Literal["ntfy", "slack", "discord", "teams", "json"] = "ntfy"
     min_severity: Literal["WARNING", "CRITICAL"] = "WARNING"
+
+
+class OtpRequestPayload(BaseModel):
+    identifier: str = Field(min_length=2, max_length=160)
+
+
+class OtpVerifyPayload(BaseModel):
+    identifier: str = Field(min_length=2, max_length=160)
+    otp: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    new_password: str = Field(min_length=8, max_length=72)
+
+
+class GoogleAuthLoginPayload(BaseModel):
+    id_token: str = Field(min_length=10, max_length=4096)
+
+
+class GmailAlertConfigSchema(BaseModel):
+    enabled: bool = True
+    recipients: str = Field(default="", max_length=500)
+    min_severity: Literal["WARNING", "CRITICAL"] = "CRITICAL"
+
+
+class GmailTestRequest(BaseModel):
+    recipient: str | None = Field(default=None, max_length=160)
+    kind: Literal["hazard", "shift_summary"] = "hazard"
+
+
+class WebhookTestRequest(BaseModel):
+    url: str | None = Field(default=None, max_length=500)
+    format: Literal["ntfy", "slack", "discord", "teams", "json"] | None = None
 
 
 class WsTicketOut(BaseModel):

@@ -175,4 +175,4 @@ def test_env_sim_enabled_defaults(monkeypatch):
 
     dev_settings = Settings(_env_file=None, ENV="development")
     assert dev_settings.environment == "development"
-    assert dev_settings.sim_enabled_on_start is True
+    assert dev_settings.sim_enabled_on_start is False

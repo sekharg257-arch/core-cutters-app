@@ -785,6 +785,7 @@ async def run_simulator_loop(session_factory) -> None:
                             is_simulated=alert.is_simulated,
                             org_id=rec.org_id,
                             metric_key=_primary_metric_key(json.loads(rec.explainability_json)),
+                            db=db,
                         )
                         await enrich_alert_with_ai_diagnosis(db, rec, alert)
             finally:

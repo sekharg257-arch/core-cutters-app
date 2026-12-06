@@ -16,21 +16,35 @@ services:
   core-cutters:
     build: .
     ports:
-      - "127.0.0.1:8000:8000"
+      - "${BIND_HOST:-127.0.0.1}:8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      - ENV=${ENV:-development}
-      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - ENV=${ENV:-production}
+      - ENVIRONMENT=${ENVIRONMENT:-production}
       - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg://core_cutters:core_cutters_dev@postgres:5432/core_cutters}
-      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-}
-      - DEVICE_API_KEY=${DEVICE_API_KEY:-}
-      - BOOTSTRAP_ADMIN_USERNAME=${BOOTSTRAP_ADMIN_USERNAME:-}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:?Set a >=32 char JWT_SECRET_KEY in .env}
+      - DEVICE_API_KEY=${DEVICE_API_KEY:?Set a >=32 char DEVICE_API_KEY in .env}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}
+      - BOOTSTRAP_ADMIN_USERNAME=${BOOTSTRAP_ADMIN_USERNAME:-admin}
       - BOOTSTRAP_ADMIN_PASSWORD=${BOOTSTRAP_ADMIN_PASSWORD:-}
-      - SIM_ENABLED_ON_START=${SIM_ENABLED_ON_START:-true}
+      - SIM_ENABLED_ON_START=false
       - ALERT_COOLDOWN_SECONDS=${ALERT_COOLDOWN_SECONDS:-60}
       - ALERT_HYSTERESIS_FRAMES=${ALERT_HYSTERESIS_FRAMES:-2}
+      - GMAIL_SENDER=${GMAIL_SENDER:-}
+      - GMAIL_APP_PASSWORD=${GMAIL_APP_PASSWORD:-}
+      - ADMIN_ALERT_GMAIL=${ADMIN_ALERT_GMAIL:-}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
     volumes:
       - core_cutters_data:/data
 

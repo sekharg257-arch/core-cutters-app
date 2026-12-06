@@ -5,20 +5,25 @@ import re
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+import httpx
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..database import get_db
 from ..models import Organization, PasswordResetToken, Site, User, WsTicket
+from ..notifier import build_otp_email, send_gmail_message
 from ..pipeline import record_audit
 from ..schemas import (
     ChangePasswordRequest,
     ForgotPasswordRequest,
     GeneratedCredentialsOut,
     GenerateUserRequest,
+    GoogleAuthLoginPayload,
     LoginRequest,
     OrganizationOut,
+    OtpRequestPayload,
+    OtpVerifyPayload,
     RegisterRequest,
     ResetPasswordRequest,
     TokenResponse,
@@ -246,6 +251,209 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
     rec.used = True
     db.commit()
     return {"status": "ok", "message": "Password has been reset. You can now sign in."}
+
+
+def _mask_email(email: str | None) -> str | None:
+    if not email or "@" not in email:
+        return None
+    local, domain = email.split("@", 1)
+    if len(local) <= 2:
+        return f"{local[0]}***@{domain}"
+    return f"{local[:2]}***@{domain}"
+
+
+@router.get("/google/config")
+def google_oauth_config():
+    """Report whether Google / Gmail OAuth2 sign-in is configured in backend environment."""
+    settings = get_settings()
+    cid = settings.google_client_id.strip()
+    return {
+        "enabled": bool(cid),
+        "client_id": cid,
+        "provider": "google_oauth2",
+        "message": (
+            "Google OAuth2 sign-in is active."
+            if cid
+            else "Set GOOGLE_CLIENT_ID in backend .env to enable live Google / Gmail SSO."
+        ),
+    }
+
+
+@router.post("/google/callback", response_model=TokenResponse)
+async def google_oauth_callback(
+    payload: GoogleAuthLoginPayload,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Verify Google ID token via Google tokeninfo when GOOGLE_CLIENT_ID is configured."""
+    client_ip = request.client.host if request.client else "unknown"
+    login_rate_limiter.check(client_ip)
+    cid = get_settings().google_client_id.strip()
+    if not cid:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google OAuth2 is not configured yet (missing GOOGLE_CLIENT_ID).",
+        )
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.get(
+                "https://oauth2.googleapis.com/tokeninfo",
+                params={"id_token": payload.id_token},
+            )
+        if resp.status_code != 200:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Google ID token.")
+        info = resp.json()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Google verification error: {exc}") from exc
+
+    if info.get("aud") != cid or str(info.get("email_verified", "")).lower() != "true":
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Google token audience or email unverified.")
+
+    email = str(info.get("email", "")).strip().lower()
+    user = db.query(User).filter(User.email == email).first()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No CORE CUTTERS workspace account matches that Gmail address yet.",
+        )
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User account is disabled.")
+    org = db.query(Organization).filter(Organization.id == user.org_id).first()
+    return TokenResponse(
+        access_token=create_access_token(user),
+        user=UserOut.model_validate(user),
+        organization=OrganizationOut.model_validate(org) if org else None,
+    )
+
+
+@router.post("/recover/request-otp")
+async def request_recovery_otp(
+    payload: OtpRequestPayload,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Send a 6-digit password recovery OTP to the account's Gmail (or demo fallback)."""
+    client_ip = request.client.host if request.client else "unknown"
+    login_rate_limiter.check(client_ip)
+
+    ident = payload.identifier.strip()
+    user = (
+        db.query(User)
+        .filter(
+            or_(
+                User.username == ident,
+                User.email == ident.lower(),
+                User.user_code == ident.upper(),
+            )
+        )
+        .first()
+    )
+
+    result: dict[str, object] = {
+        "accepted": True,
+        "email_sent": False,
+        "delivery_mode": "no_match",
+        "masked_email": None,
+        "message": "If an account matches that identifier, a 6-digit recovery OTP has been dispatched.",
+    }
+    if user is None:
+        return result
+
+    otp = f"{secrets.randbelow(1_000_000):06d}"
+    db.add(
+        PasswordResetToken(
+            user_id=user.id,
+            token_hash=hash_reset_token(f"otp:{user.id}:{otp}"),
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=15),
+            used=False,
+        )
+    )
+    db.commit()
+
+    settings = get_settings()
+    target_email = user.email or settings.admin_alert_gmail.split(",")[0].strip()
+    subject, text_body, html_body = build_otp_email(
+        otp_code=otp,
+        recipient_email=target_email or user.username,
+        expires_minutes=15,
+    )
+    send_res = await send_gmail_message(
+        recipients=[target_email] if target_email else [],
+        subject=subject,
+        text_body=text_body,
+        html_body=html_body,
+    )
+
+    result["email_sent"] = bool(send_res.get("delivered"))
+    result["delivery_mode"] = send_res.get("mode", "fallback_unconfigured")
+    result["masked_email"] = _mask_email(target_email)
+    if send_res.get("delivered"):
+        result["message"] = f"Sent 6-digit verification OTP to {result['masked_email']}."
+    elif settings.environment.lower() == "development":
+        result["demo_otp"] = otp
+        result["message"] = (
+            "Gmail SMTP is not configured in .env; generated development OTP fallback."
+        )
+    return result
+
+
+@router.post("/recover/verify-otp")
+def verify_recovery_otp(
+    payload: OtpVerifyPayload,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Verify the 6-digit OTP and update the user's password cleanly."""
+    client_ip = request.client.host if request.client else "unknown"
+    login_rate_limiter.check(client_ip)
+
+    ident = payload.identifier.strip()
+    user = (
+        db.query(User)
+        .filter(
+            or_(
+                User.username == ident,
+                User.email == ident.lower(),
+                User.user_code == ident.upper(),
+            )
+        )
+        .first()
+    )
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid OTP or identifier.")
+
+    otp_hash = hash_reset_token(f"otp:{user.id}:{payload.otp.strip()}")
+    rec = (
+        db.query(PasswordResetToken)
+        .filter(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.token_hash == otp_hash,
+            PasswordResetToken.used.is_(False),
+        )
+        .order_by(PasswordResetToken.id.desc())
+        .first()
+    )
+    if rec is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or already used OTP code.")
+    exp = rec.expires_at if rec.expires_at.tzinfo else rec.expires_at.replace(tzinfo=timezone.utc)
+    if exp < datetime.now(timezone.utc):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTP code expired.")
+
+    user.hashed_password = hash_password(payload.new_password)
+    rec.used = True
+    db.commit()
+    record_audit(
+        db,
+        actor_username=user.username,
+        actor_role=user.role,
+        action="PASSWORD_RESET_OTP",
+        target=user.username,
+        details="Password reset via 6-digit Gmail OTP verification",
+        org_id=user.org_id,
+    )
+    return {"status": "ok", "message": "Password reset via OTP verified. You can now sign in."}
 
 
 @router.get("/users", response_model=list[UserOut])

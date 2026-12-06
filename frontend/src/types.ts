@@ -19,7 +19,8 @@ export type ScenarioType =
   | "gas_spike"
   | "structural_vibration"
   | "sensor_fault"
-  | "critical_combined";
+  | "critical_combined"
+  | "worker_sos";
 
 export interface User {
   id: number;
@@ -266,8 +267,89 @@ export interface FleetKpis {
 export interface WebhookConfig {
   enabled: boolean;
   url: string;
-  format: "ntfy" | "slack" | "discord" | "json";
+  format: "ntfy" | "slack" | "discord" | "teams" | "json";
   min_severity: "WARNING" | "CRITICAL";
+}
+
+export interface GmailAlertConfig {
+  enabled: boolean;
+  recipients: string;
+  min_severity: "WARNING" | "CRITICAL";
+  smtp_configured?: boolean;
+  sender?: string;
+}
+
+export interface SurfaceWeatherReport {
+  source: string;
+  live: boolean;
+  latitude: number;
+  longitude: number;
+  observed_at: string;
+  temperature_c: number;
+  humidity_pct: number;
+  surface_pressure_hpa: number;
+  rainfall_mm: number;
+  barometric_drop_hpa: number;
+  methane_outgassing_risk: "LOW" | "MODERATE" | "ELEVATED";
+  rainfall_seepage_risk: "LOW" | "ELEVATED";
+  advisory: string;
+}
+
+export interface GmailInboxMessage {
+  id: string;
+  subject: string;
+  sender: string;
+  timestamp: string;
+  snippet: string;
+  unread: boolean;
+  keywords: string[];
+  source: string;
+}
+
+export interface SecurityAuditReport {
+  environment: string;
+  demo_mode: boolean;
+  auth_posture: {
+    jwt_algorithm: string;
+    access_token_expire_minutes: number;
+    ws_ticket_ttl_seconds: number;
+    google_oauth_enabled: boolean;
+  };
+  role_permissions: Record<string, string[]>;
+  env_checklist: Record<string, { configured: boolean; preview: string }>;
+  recent_audit_entries: {
+    id: number;
+    timestamp: string | null;
+    actor: string;
+    role: string;
+    action: string;
+    target: string;
+    details: string;
+  }[];
+}
+
+export interface SystemTelemetryReport {
+  host: {
+    platform: string;
+    release: string;
+    cpu_count: number;
+    ram_total_gb: number;
+    ram_available_gb: number;
+    ram_used_pct: number;
+    disk_free_gb: number;
+    disk_total_gb: number;
+  };
+  database: {
+    engine: string;
+    db_size_mb: number;
+    wal_size_mb: number;
+    rows: {
+      telemetry: number;
+      alerts: number;
+      audit_logs: number;
+      users: number;
+    };
+  };
 }
 
 export interface SimulatorStatus {

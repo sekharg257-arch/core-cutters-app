@@ -1,8 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { BellRing, Cloud, PlusCircle, Smartphone } from "lucide-react";
+import { BellRing, Cloud, Download, Mail, PlusCircle, RefreshCw, Smartphone } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
-import type { NodeConfigItem, RoleType, User, WebhookConfig } from "../types";
+import type {
+  GmailAlertConfig,
+  NodeConfigItem,
+  RoleType,
+  SurfaceWeatherReport,
+  User,
+  WebhookConfig,
+} from "../types";
 
 export function SettingsPage({
   nodes,
@@ -34,6 +41,14 @@ export function SettingsPage({
     format: "ntfy",
     min_severity: "WARNING",
   });
+  const [gmailCfg, setGmailCfg] = useState<GmailAlertConfig>({
+    enabled: false,
+    recipients: "",
+    min_severity: "CRITICAL",
+    smtp_configured: false,
+  });
+  const [surfaceWeather, setSurfaceWeather] = useState<SurfaceWeatherReport | null>(null);
+  const [weatherLoading, setWeatherLoading] = useState(false);
 
   const [thresholdDrafts, setThresholdDrafts] = useState<Record<string, Record<string, number>>>({});
   const [savingThresholdNode, setSavingThresholdNode] = useState<string | null>(null);
@@ -52,17 +67,33 @@ export function SettingsPage({
     setThresholdDrafts(drafts);
   }, [nodes]);
 
+  const refreshWeather = async () => {
+    setWeatherLoading(true);
+    try {
+      const w = await api.getSurfaceWeather();
+      setSurfaceWeather(w);
+    } catch {
+      // ignore transient weather error
+    } finally {
+      setWeatherLoading(false);
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
     const loadSettings = async () => {
       try {
-        const [loadedUsers, loadedWebhook] = await Promise.all([
+        const [loadedUsers, loadedWebhook, loadedGmail, loadedWeather] = await Promise.all([
           isAdmin ? api.listUsers() : Promise.resolve(null),
           canEditNodes ? api.getWebhookConfig() : Promise.resolve(null),
+          canEditNodes ? api.getGmailConfig().catch(() => null) : Promise.resolve(null),
+          api.getSurfaceWeather().catch(() => null),
         ]);
         if (cancelled) return;
         if (loadedUsers) setUsers(loadedUsers);
         if (loadedWebhook) setWebhook(loadedWebhook);
+        if (loadedGmail) setGmailCfg(loadedGmail);
+        if (loadedWeather) setSurfaceWeather(loadedWeather);
       } catch (e) {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : "Failed to load settings.");
@@ -163,14 +194,42 @@ export function SettingsPage({
     setError(null);
     setFeedback(null);
     try {
-      const res = await api.testWebhook();
+      const res = await api.testWebhookDirect(webhook.url, webhook.format);
       if (res.delivered) {
-        setFeedback(`Test notification delivered (${res.detail}).`);
+        setFeedback(`Test ${res.format} notification delivered (${res.detail}).`);
       } else {
         setError(`Webhook not delivered: ${res.detail}`);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to test webhook");
+    }
+  };
+
+  const handleSaveGmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setFeedback(null);
+    try {
+      const saved = await api.updateGmailConfig(gmailCfg);
+      setGmailCfg(saved);
+      setFeedback("Saved Gmail hazard alert recipient settings.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to save Gmail settings");
+    }
+  };
+
+  const handleTestGmail = async (kind: "hazard" | "shift_summary") => {
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await api.testGmail(gmailCfg.recipients, kind);
+      if (res.delivered) {
+        setFeedback(`Gmail test delivered (${res.detail}).`);
+      } else {
+        setError(`${res.detail}${res.setup_instructions ? ` — ${res.setup_instructions}` : ""}`);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to test Gmail delivery");
     }
   };
 
@@ -199,12 +258,12 @@ export function SettingsPage({
   return (
     <div className="space-y-6">
       {feedback && (
-        <div className="p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-500">
+        <div className="animate-safe-pulse p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-500 font-medium">
           {feedback}
         </div>
       )}
       {error && (
-        <div className="p-3 rounded-lg bg-rose-500/15 border border-rose-500/30 text-xs text-rose-500">
+        <div key={error} className="animate-error-shake p-3 rounded-lg bg-rose-500/15 border border-rose-500/30 text-xs text-rose-500 font-medium">
           {error}
         </div>
       )}
@@ -292,17 +351,192 @@ export function SettingsPage({
         ))}
       </div>
 
+      {/* Live Surface Weather Barometric Correlation & Offline Safety Exports */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="royal-card p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Cloud className="w-4 h-4 text-amber-400" />
+              <h3 className="text-base font-bold">Surface Weather &amp; Barometric Methane Risk</h3>
+            </div>
+            <button
+              type="button"
+              disabled={weatherLoading}
+              onClick={() => void refreshWeather()}
+              className="royal-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-[#1E293B]"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+          </div>
+
+          {surfaceWeather ? (
+            <div className="space-y-2.5 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="p-2.5 rounded-lg royal-surface-elevated">
+                  <div className="text-slate-500">Pressure</div>
+                  <div className="font-mono font-bold tabular-nums text-sm">
+                    {surfaceWeather.surface_pressure_hpa.toFixed(1)} hPa
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg royal-surface-elevated">
+                  <div className="text-slate-500">Surface Temp</div>
+                  <div className="font-mono font-bold tabular-nums text-sm">
+                    {surfaceWeather.temperature_c.toFixed(1)}°C
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg royal-surface-elevated">
+                  <div className="text-slate-500">Rainfall</div>
+                  <div className="font-mono font-bold tabular-nums text-sm">
+                    {surfaceWeather.rainfall_mm.toFixed(1)} mm
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg royal-surface-elevated">
+                  <div className="text-slate-500">CH4 Outgassing</div>
+                  <div
+                    className={`font-bold text-sm ${
+                      surfaceWeather.methane_outgassing_risk === "ELEVATED"
+                        ? "text-rose-500"
+                        : surfaceWeather.methane_outgassing_risk === "MODERATE"
+                          ? "text-amber-400"
+                          : "text-emerald-500"
+                    }`}
+                  >
+                    {surfaceWeather.methane_outgassing_risk}
+                  </div>
+                </div>
+              </div>
+              <p className="text-slate-600 dark:text-slate-300">{surfaceWeather.advisory}</p>
+              <div className="text-[11px] font-mono text-slate-500">
+                Source: {surfaceWeather.source} • ΔP={surfaceWeather.barometric_drop_hpa} hPa
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">Fetching surface barometric weather...</p>
+          )}
+        </div>
+
+        <div className="royal-card p-5 space-y-3 flex flex-col justify-between">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <Download className="w-4 h-4 text-violet-400" />
+              <h3 className="text-base font-bold">Offline Safety Audit &amp; Telemetry Exports</h3>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Stream raw sensor logs directly from `/api/v1/telemetry/export` for compliance audits,
+              offline Python retraining (`--csv`), or shift archive verification.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => void api.downloadTelemetryExport("csv")}
+              className="royal-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-amber-500 text-white text-xs font-semibold"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download Telemetry CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => void api.downloadTelemetryExport("json")}
+              className="royal-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-[#1E293B] text-xs font-semibold"
+            >
+              <Download className="w-3.5 h-3.5 text-amber-400" />
+              Download Telemetry JSON
+            </button>
+          </div>
+        </div>
+      </div>
+
       {canEditNodes && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm space-y-4">
+        <div className="royal-card p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Mail className="w-4 h-4 text-amber-400" />
+              <h3 className="text-base font-bold">Gmail Hazard Alerts &amp; Shift Email Dispatch</h3>
+            </div>
+            <span
+              className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold ${
+                gmailCfg.smtp_configured
+                  ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/30"
+                  : "bg-amber-500/15 text-amber-400 border border-amber-500/30"
+              }`}
+            >
+              {gmailCfg.smtp_configured ? "GMAIL SMTP / OAUTH READY" : "SMTP CREDENTIALS NOT SET"}
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Automatically dispatch cooldown-throttled HTML hazard emails when risk enters CRITICAL.
+            Configure <code className="font-mono">GMAIL_SENDER</code> &amp;{" "}
+            <code className="font-mono">GMAIL_APP_PASSWORD</code> (or <code className="font-mono">GMAIL_TOKEN_JSON</code>) in backend <code className="font-mono">.env</code>.
+          </p>
+
+          <form onSubmit={handleSaveGmail} className="grid grid-cols-1 md:grid-cols-4 gap-2 text-xs">
+            <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950">
+              <input
+                type="checkbox"
+                checked={gmailCfg.enabled}
+                onChange={(e) => setGmailCfg((g) => ({ ...g, enabled: e.target.checked }))}
+              />
+              <span>Enable Gmail Alerts</span>
+            </label>
+            <input
+              type="text"
+              placeholder="safety.chief@gmail.com, engineer@gmail.com"
+              value={gmailCfg.recipients}
+              onChange={(e) => setGmailCfg((g) => ({ ...g, recipients: e.target.value }))}
+              className="md:col-span-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+            />
+            <select
+              value={gmailCfg.min_severity}
+              onChange={(e) =>
+                setGmailCfg((g) => ({
+                  ...g,
+                  min_severity: e.target.value as GmailAlertConfig["min_severity"],
+                }))
+              }
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+            >
+              <option value="CRITICAL">Critical Only</option>
+              <option value="WARNING">Warning &amp; Critical</option>
+            </select>
+
+            <div className="md:col-span-4 flex flex-wrap gap-2 pt-1">
+              <button
+                type="submit"
+                className="royal-btn px-4 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-amber-500 text-white font-semibold"
+              >
+                Save Gmail Recipients
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleTestGmail("hazard")}
+                className="royal-btn px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-[#1E293B] font-semibold"
+              >
+                Test Gmail Hazard Alert
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleTestGmail("shift_summary")}
+                className="royal-btn px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-[#1E293B] font-semibold"
+              >
+                Send Shift Summary Email
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {canEditNodes && (
+        <div className="royal-card p-5 space-y-4">
           <div className="flex items-center gap-2">
             <BellRing className="w-4 h-4 text-amber-500" />
-            <h3 className="text-base font-bold">Mobile Push & Webhook Alerts (ntfy.sh / Slack / Discord)</h3>
+            <h3 className="text-base font-bold">Mobile Push &amp; Webhook Alerts (ntfy.sh / Slack / Discord / Teams)</h3>
           </div>
           <p className="text-xs text-slate-500">
             Optional phone alerts can use{" "}
-            <code className="font-mono">https://ntfy.sh/your-mine-topic</code> (install ntfy app on
-            Android/iOS), Slack, Discord, or a custom HTTP webhook. Alerts are sent to the configured
-            third-party endpoint; check its privacy and pricing before enabling.
+            <code className="font-mono">https://ntfy.sh/your-mine-topic</code>, Slack, Discord,
+            Microsoft Teams, or a custom HTTP webhook. CRITICAL alerts forward automatically to active webhooks.
           </p>
 
           <form onSubmit={handleSaveWebhook} className="grid grid-cols-1 md:grid-cols-5 gap-2 text-xs">
@@ -334,6 +568,7 @@ export function SettingsPage({
               <option value="ntfy">ntfy.sh Push</option>
               <option value="slack">Slack Webhook</option>
               <option value="discord">Discord Webhook</option>
+              <option value="teams">Microsoft Teams Webhook</option>
               <option value="json">Custom JSON</option>
             </select>
             <select
@@ -346,7 +581,7 @@ export function SettingsPage({
               }
               className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
             >
-              <option value="WARNING">Warning & Critical</option>
+              <option value="WARNING">Warning &amp; Critical</option>
               <option value="CRITICAL">Critical Only</option>
             </select>
 
@@ -354,7 +589,7 @@ export function SettingsPage({
               {isAdmin && (
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+                  className="royal-btn px-4 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-amber-500 text-white font-semibold"
                 >
                   Save Webhook
                 </button>
@@ -362,7 +597,7 @@ export function SettingsPage({
               <button
                 type="button"
                 onClick={handleTestWebhook}
-                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold"
+                className="royal-btn px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-[#1E293B] font-semibold"
               >
                 Send Test Notification
               </button>
@@ -426,8 +661,10 @@ export function SettingsPage({
             <span>Share with Client/Friend & Cloud Deployment</span>
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            <strong>Local demo:</strong> Do not expose the development server with a public tunnel;
-            it uses demo accounts and simulated data.
+            <strong>Production hardware mode:</strong> Run with{" "}
+            <code className="font-mono">SIM_ENABLED_ON_START=false</code> and provision dedicated
+            site <code className="font-mono">X-Device-Key</code> credentials per Raspberry Pi 5 / ESP32 node.
+            See <code className="font-mono">REAL_HARDWARE_SETUP.md</code>.
           </p>
           <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             <strong>Cloud hosting:</strong> Deploy the{" "}

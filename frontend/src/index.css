@@ -2,81 +2,76 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  .font-mono {
-    font-variant-numeric: tabular-nums;
-  }
-}
-
-body {
-  background-color: #faf8f2;
-  color: #0f172a;
-}
-
-.dark body {
-  background-color: #070b19;
-  color: #f8fafc;
-  background-image:
-    radial-gradient(circle at 12% 0%, rgba(139, 92, 246, 0.16), transparent 36%),
-    radial-gradient(circle at 88% 8%, rgba(245, 158, 11, 0.10), transparent 32%);
-}
-
-.royal-card {
-  @apply rounded-xl border border-slate-200/90 dark:border-slate-700/70 bg-white dark:bg-[#0F172A]/95 shadow-sm transition-[transform,box-shadow,border-color,background-color] duration-200;
-}
-
-.royal-card-interactive {
-  @apply royal-card hover:-translate-y-0.5 hover:shadow-md hover:border-amber-400/50 dark:hover:border-violet-500/50 active:translate-y-0;
-}
-
-.royal-btn {
-  @apply transition-[transform,opacity,box-shadow,background-color,border-color] duration-150 active:scale-[0.98];
-}
-
-.royal-surface-elevated {
-  @apply bg-amber-50/40 dark:bg-[#1E293B]/80 border border-slate-200 dark:border-slate-700/70;
-}
-
-/* 1. Micro-interactions & Visual Feedback */
-@keyframes errorShake {
+/* --------------------------------------------------------------------------
+ * Keyframes (global declarations; applied strictly via @layer utilities)
+ * -------------------------------------------------------------------------- */
+@keyframes shakeError {
   0%,
   100% {
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
   }
   20%,
   60% {
-    transform: translateX(-5px);
+    transform: translate3d(-6px, 0, 0);
   }
   40%,
   80% {
-    transform: translateX(5px);
+    transform: translate3d(6px, 0, 0);
   }
 }
 
-/* 2. Navigation, Panel & Modal Transitions */
 @keyframes panelEnter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translate3d(0, 10px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes modalEnter {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(6px);
+    transform: scale(0.95) translate3d(0, 10px, 0);
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: scale(1) translate3d(0, 0, 0);
   }
 }
 
-/* 3. Loading & Progress Shimmer (Royal Navy / Imperial Gold) */
+@keyframes cardReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ambientFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translate3d(-130%, 0, 0) skewX(-18deg);
+  }
+  100% {
+    transform: translate3d(230%, 0, 0) skewX(-18deg);
+  }
+}
+
 @keyframes royalShimmer {
   0% {
     background-position: 200% 0;
@@ -86,36 +81,14 @@ body {
   }
 }
 
-.royal-skeleton {
-  background: linear-gradient(
-    90deg,
-    rgba(30, 41, 59, 0.45) 25%,
-    rgba(245, 158, 11, 0.14) 50%,
-    rgba(30, 41, 59, 0.45) 75%
-  );
-  background-size: 200% 100%;
-  animation: royalShimmer 1.6s linear infinite;
-}
-
-html:not(.dark) .royal-skeleton {
-  background: linear-gradient(
-    90deg,
-    rgba(226, 232, 240, 0.7) 25%,
-    rgba(251, 191, 36, 0.22) 50%,
-    rgba(226, 232, 240, 0.7) 75%
-  );
-  background-size: 200% 100%;
-}
-
-/* 5. Onboarding Attention Ring & Map Node Radar */
-@keyframes radar-ping {
+@keyframes pulseRing {
   0% {
-    transform: scale(0.95);
-    opacity: 0.75;
+    transform: scale(0.9);
+    opacity: 0.8;
   }
   75%,
   100% {
-    transform: scale(2.15);
+    transform: scale(2.3);
     opacity: 0;
   }
 }
@@ -123,107 +96,306 @@ html:not(.dark) .royal-skeleton {
 @keyframes goldAttention {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.45);
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.5);
   }
   50% {
-    box-shadow: 0 0 0 5px rgba(251, 191, 36, 0.0);
+    box-shadow: 0 0 0 6px rgba(251, 191, 36, 0);
   }
 }
 
-/* 7. Safety-Restored (Emerald) & Critical Hazard Strobe (Crimson/Gold) */
-@keyframes safePulse {
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+@keyframes safeRestoreGlow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65), 0 0 24px rgba(16, 185, 129, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.3), 0 0 32px rgba(16, 185, 129, 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.3), 0 0 10px rgba(16, 185, 129, 0.12);
+  }
+}
+
+@keyframes hazardAlertPulse {
   0%,
   100% {
-    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.45), 0 0 16px rgba(16, 185, 129, 0.16);
+    box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.55), 0 0 18px rgba(244, 63, 94, 0.24);
   }
   50% {
-    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.75), 0 0 26px rgba(16, 185, 129, 0.34);
+    box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.85), 0 0 34px rgba(244, 63, 94, 0.46);
   }
 }
 
-@keyframes hazardStrobe {
-  0%,
-  100% {
-    box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.55), 0 0 18px rgba(244, 63, 94, 0.22);
-  }
-  50% {
-    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.85), 0 0 30px rgba(244, 63, 94, 0.42);
-  }
-}
-
-/* 8. Branding: Royal Shield Emblem Aura */
 @keyframes shieldAura {
   0%,
   100% {
-    box-shadow: 0 0 12px rgba(245, 158, 11, 0.28), 0 0 22px rgba(139, 92, 246, 0.22);
+    filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.25));
+    box-shadow: 0 0 14px rgba(245, 158, 11, 0.28), 0 0 24px rgba(139, 92, 246, 0.22);
   }
   50% {
-    box-shadow: 0 0 20px rgba(251, 191, 36, 0.50), 0 0 32px rgba(139, 92, 246, 0.38);
+    filter: drop-shadow(0 0 14px rgba(251, 191, 36, 0.48));
+    box-shadow: 0 0 24px rgba(251, 191, 36, 0.52), 0 0 36px rgba(139, 92, 246, 0.4);
   }
 }
 
-.animate-error-shake {
-  animation: errorShake 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97) 1;
+/* --------------------------------------------------------------------------
+ * @layer base — Canvas, background gradients, and steady tabular digits
+ * -------------------------------------------------------------------------- */
+@layer base {
+  body {
+    background-color: #faf8f2;
+    color: #0f172a;
+  }
+
+  .dark body {
+    background-color: #070b19;
+    color: #f8fafc;
+    background-image:
+      radial-gradient(circle at 12% 0%, rgba(139, 92, 246, 0.16), transparent 36%),
+      radial-gradient(circle at 88% 8%, rgba(245, 158, 11, 0.11), transparent 32%);
+  }
+
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-.animate-panel-enter {
-  animation: panelEnter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+/* --------------------------------------------------------------------------
+ * @layer components — Luminous Royal surfaces, shimmer sweep & skeletons
+ * -------------------------------------------------------------------------- */
+@layer components {
+  .royal-card {
+    @apply rounded-xl border border-slate-200/90 dark:border-slate-700/70 bg-white dark:bg-[#0F172A]/95 shadow-sm transition-all duration-300 ease-out;
+  }
+
+  .royal-card-interactive {
+    @apply royal-card hover:-translate-y-[3px] hover:shadow-xl hover:shadow-violet-950/20 hover:border-amber-400/60 dark:hover:border-violet-400/60 active:translate-y-0;
+  }
+
+  .royal-btn {
+    @apply transition-all duration-200 ease-out hover:-translate-y-[1px] active:translate-y-0 active:scale-[0.98];
+  }
+
+  .royal-surface-elevated {
+    @apply bg-amber-50/40 dark:bg-[#1E293B]/80 border border-slate-200 dark:border-slate-700/70 transition-colors duration-200;
+  }
+
+  .royal-glass-sweep,
+  .royal-btn-shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .royal-glass-sweep::after,
+  .royal-btn-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 45%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+    pointer-events: none;
+    transform: translate3d(-130%, 0, 0) skewX(-18deg);
+  }
+
+  .royal-glass-sweep:hover::after,
+  .royal-btn-shimmer::after {
+    animation-name: shimmerSweep;
+    animation-duration: 2.4s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    animation-iteration-count: infinite;
+    animation-fill-mode: both;
+  }
+
+  .royal-skeleton {
+    background: linear-gradient(
+      90deg,
+      rgba(30, 41, 59, 0.5) 25%,
+      rgba(245, 158, 11, 0.18) 50%,
+      rgba(30, 41, 59, 0.5) 75%
+    );
+    background-size: 200% 100%;
+    animation-name: royalShimmer;
+    animation-duration: 1.5s;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+    animation-fill-mode: both;
+  }
+
+  html:not(.dark) .royal-skeleton {
+    background: linear-gradient(
+      90deg,
+      rgba(226, 232, 240, 0.7) 25%,
+      rgba(251, 191, 36, 0.25) 50%,
+      rgba(226, 232, 240, 0.7) 75%
+    );
+    background-size: 200% 100%;
+  }
 }
 
-.animate-modal-enter {
-  animation: modalEnter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+/* --------------------------------------------------------------------------
+ * @layer utilities — Explicit non-shorthand animations (cascade-safe)
+ * -------------------------------------------------------------------------- */
+@layer utilities {
+  .animate-error-shake,
+  .animate-shake-error {
+    animation-name: shakeError;
+    animation-duration: 380ms;
+    animation-timing-function: cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    animation-iteration-count: 1;
+    animation-fill-mode: both;
+  }
+
+  .animate-panel-enter {
+    animation-name: panelEnter;
+    animation-duration: 280ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-iteration-count: 1;
+    animation-fill-mode: both;
+  }
+
+  .animate-modal-enter {
+    animation-name: modalEnter;
+    animation-duration: 250ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-iteration-count: 1;
+    animation-fill-mode: both;
+  }
+
+  .animate-card-reveal {
+    animation-name: cardReveal;
+    animation-duration: 380ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-iteration-count: 1;
+    animation-fill-mode: both;
+  }
+
+  .animate-ambient-float {
+    animation-name: ambientFloat;
+    animation-duration: 4.8s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+    animation-fill-mode: both;
+  }
+
+  .animate-radar-ping,
+  .animate-pulse-ring {
+    animation-name: pulseRing;
+    animation-duration: 1.9s;
+    animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
+    animation-iteration-count: infinite;
+    animation-fill-mode: both;
+  }
+
+  .animate-gold-ring {
+    animation-name: goldAttention;
+    animation-duration: 2.1s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+    animation-fill-mode: both;
+  }
+
+  .animate-safe-pulse,
+  .animate-safe-restore {
+    animation-name: safeRestoreGlow;
+    animation-duration: 2.1s;
+    animation-timing-function: ease-out;
+    animation-iteration-count: 2;
+    animation-fill-mode: both;
+  }
+
+  .animate-critical-glow,
+  .animate-hazard-alert {
+    animation-name: hazardAlertPulse;
+    animation-duration: 1.7s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+    animation-fill-mode: both;
+  }
+
+  .animate-shield-aura {
+    animation-name: shieldAura;
+    animation-duration: 3.2s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+    animation-fill-mode: both;
+  }
+
+  .animate-dash-flow {
+    animation-name: dashFlow;
+    animation-duration: 1.3s;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+    animation-fill-mode: both;
+  }
+
+  .stagger-1 {
+    animation-name: cardReveal;
+    animation-duration: 360ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-delay: 50ms;
+    animation-iteration-count: 1;
+    animation-fill-mode: both;
+  }
+
+  .stagger-2 {
+    animation-name: cardReveal;
+    animation-duration: 360ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-delay: 120ms;
+    animation-iteration-count: 1;
+    animation-fill-mode: both;
+  }
+
+  .stagger-3 {
+    animation-name: cardReveal;
+    animation-duration: 360ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-delay: 190ms;
+    animation-iteration-count: 1;
+    animation-fill-mode: both;
+  }
 }
 
-.animate-radar-ping {
-  animation: radar-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
-}
-
-.animate-gold-ring {
-  animation: goldAttention 2.2s ease-in-out infinite;
-}
-
-.animate-safe-pulse {
-  animation: safePulse 1.9s ease-in-out 2;
-}
-
-.animate-critical-glow {
-  animation: hazardStrobe 1.8s ease-in-out infinite;
-}
-
-.animate-shield-aura {
-  animation: shieldAura 3.4s ease-in-out infinite;
-}
-
-/* 6. Staggered Scroll/Section Entrance (GPU opacity + transform only) */
-.stagger-1 {
-  animation: panelEnter 280ms cubic-bezier(0.16, 1, 0.3, 1) 40ms both;
-}
-.stagger-2 {
-  animation: panelEnter 280ms cubic-bezier(0.16, 1, 0.3, 1) 100ms both;
-}
-.stagger-3 {
-  animation: panelEnter 280ms cubic-bezier(0.16, 1, 0.3, 1) 160ms both;
-}
-
-/* Strict Motion Safety */
+/* --------------------------------------------------------------------------
+ * Strict Motion Accessibility — animation/transition suppression only here
+ * -------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   .animate-error-shake,
+  .animate-shake-error,
   .animate-panel-enter,
   .animate-modal-enter,
+  .animate-card-reveal,
+  .animate-ambient-float,
   .animate-radar-ping,
+  .animate-pulse-ring,
+  .animate-beacon-wave,
   .animate-gold-ring,
   .animate-safe-pulse,
+  .animate-safe-restore,
   .animate-critical-glow,
+  .animate-hazard-alert,
   .animate-shield-aura,
+  .animate-dash-flow,
   .royal-skeleton,
+  .royal-glass-sweep::after,
+  .royal-btn-shimmer::after,
   .stagger-1,
   .stagger-2,
   .stagger-3,
-  .animate-pulse {
+  .animate-pulse,
+  .animate-bounce {
     animation: none !important;
   }
+
+  .royal-card,
   .royal-card-interactive,
   .royal-btn {
     transition: none !important;
+    transform: none !important;
   }
 }

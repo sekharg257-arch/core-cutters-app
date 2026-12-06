@@ -24,8 +24,12 @@ from .routers import (
     auth,
     config_router,
     devices,
+    environment_router,
+    gmail_router,
     knowledge,
     ml_router,
+    notifications_router,
+    ops_router,
     sites,
     telemetry,
 )
@@ -97,6 +101,10 @@ def create_app(runtime_settings: Settings | None = None) -> FastAPI:
     application.include_router(ai_router.router)
     application.include_router(ml_router.router)
     application.include_router(knowledge.router)
+    application.include_router(notifications_router.router)
+    application.include_router(environment_router.router)
+    application.include_router(gmail_router.router)
+    application.include_router(ops_router.router)
 
     @application.get("/health")
     def root_healthcheck(response: Response):

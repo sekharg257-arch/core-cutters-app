@@ -49,19 +49,28 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
 
+    # Gmail SMTP / API OAuth2 & Google OAuth Sign-In
+    gmail_sender: str = ""
+    gmail_app_password: str = ""
+    gmail_token_json: str = ""
+    admin_alert_gmail: str = ""
+    google_client_id: str = ""
+
+    # Surface Weather Correlation (Open-Meteo, zero API key required)
+    open_meteo_latitude: float = 23.7957
+    open_meteo_longitude: float = 86.4304
+
     # Gemini AI Diagnostic Advisor
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
     ai_diagnosis_cache_seconds: int = 30
 
-    # Simulator defaults: false in production, true in local dev unless explicitly overridden
-    sim_enabled_on_start: bool | None = None
+    # Simulator disabled by default so runtime only ingests genuine ESP32/RPi5 hardware packets
+    sim_enabled_on_start: bool = False
     sim_interval_seconds: float = 2.5
 
     @model_validator(mode="after")
     def _apply_environment_defaults(self) -> "Settings":
-        if self.sim_enabled_on_start is None:
-            self.sim_enabled_on_start = self.environment.lower() != "production"
         if not self.bootstrap_admin_password and self.admin_initial_password:
             self.bootstrap_admin_password = self.admin_initial_password
         if self.bootstrap_admin_password and not self.bootstrap_admin_username:

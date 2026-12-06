@@ -4,8 +4,8 @@ import {
   CheckCircle2,
   Clock,
   Cpu,
-  FlaskConical,
   Lightbulb,
+  Radio,
   Volume2,
   WifiOff,
   Wrench,
@@ -17,6 +17,7 @@ import type {
   TelemetryPacket,
 } from "../types";
 import { HealthBadge, RiskBadge } from "./StatusBadge";
+import { PulseBeacon } from "./RoyalPrimitives";
 
 interface RangeSpec {
   min: number;
@@ -185,14 +186,22 @@ export function NodeCard({
     : null;
 
   const isSignalLost = Boolean(
-    packet &&
-      ((elapsedSec !== null && elapsedSec > 3 && !packet.is_simulated) ||
-        (elapsedSec !== null && elapsedSec > 8) ||
-        deviceStatus?.status === "OFFLINE")
+    !packet ||
+      (elapsedSec !== null && elapsedSec > 15) ||
+      deviceStatus?.status === "OFFLINE"
   );
   const dataIsStale = Boolean(
-    isSignalLost || (packet && !packet.is_simulated && packet.health.summary.is_stale)
+    packet && (isSignalLost || packet.health.summary.is_stale)
   );
+  const rssiVal = r.lora_rssi ?? r.rssi_dbm ?? r.rssi;
+  const loraRssiLabel =
+    typeof rssiVal === "number" && Number.isFinite(rssiVal) ? `${rssiVal} dBm` : null;
+  const offlineSensorCount = Object.values(sensors).filter(
+    (entry) => entry.status === "SENSOR_OFFLINE"
+  ).length;
+  const checkPinCount = Object.values(r).filter(
+    (val) => typeof val === "number" && (Number.isNaN(val) || val === 0 || val === 4095 || val === -1)
+  ).length;
 
   const fmtNum = (key: string, unit = "", digits = 0) => {
     const val = r[key];
@@ -243,22 +252,22 @@ export function NodeCard({
 
   return (
     <div
-      className={`royal-card p-5 animate-panel-enter transition-opacity duration-300 ${
+      className={`royal-card p-5 animate-card-reveal transition-all duration-300 ease-out ${
         dataIsStale ? "opacity-60" : "opacity-100"
       } ${
         isCritical
-          ? "border-rose-500/80 animate-critical-glow"
+          ? "border-rose-500/80 animate-hazard-alert"
           : isWarning
-            ? "border-amber-500/60"
+            ? "border-amber-500/65"
             : isSurfaceNode
-              ? "border-amber-500/35"
-              : "border-violet-500/35"
+              ? "border-amber-500/35 hover:border-amber-400/60"
+              : "border-violet-500/35 hover:border-violet-400/60"
       }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div className="flex items-center gap-3">
           <div
-            className={`p-2 rounded-lg ${
+            className={`p-2 rounded-lg transition-colors duration-300 ${
               isSurfaceNode
                 ? "bg-amber-500/15 text-amber-400 border border-amber-500/30"
                 : "bg-violet-500/15 text-violet-300 border border-violet-500/30"
@@ -268,6 +277,11 @@ export function NodeCard({
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
+              {packet && !dataIsStale && (
+                <PulseBeacon
+                  tone={isCritical ? "crimson" : isWarning ? "amber" : "emerald"}
+                />
+              )}
               <h2 className="text-base font-semibold">{config.name}</h2>
               <span
                 className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${
@@ -281,47 +295,58 @@ export function NodeCard({
             </div>
             <p className="text-xs font-normal text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums font-mono">
               {config.location_label} •{" "}
-              {packet && elapsedSec !== null ? `Last packet: ${elapsedSec}s ago` : "Awaiting data"}
+              {packet && elapsedSec !== null
+                ? `Last packet: ${new Date(packet.timestamp).toLocaleTimeString()} (${elapsedSec}s ago)`
+                : "Last packet: NONE"}
+              {loraRssiLabel ? ` • LoRa RSSI: ${loraRssiLabel}` : ""}
+              {deviceStatus?.gateway_status ? ` • GW: ${deviceStatus.gateway_status}` : ""}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {packet?.is_simulated && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/15 text-amber-500 border border-amber-500/30">
-              <FlaskConical className="w-3 h-3 shrink-0" />
-              SIMULATED
+          {!packet || deviceStatus?.status === "OFFLINE" || dataIsStale ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">
+              <WifiOff className="w-3 h-3 shrink-0" />
+              {packet ? "OFFLINE — STALE SIGNAL" : "OFFLINE — NO PACKETS"}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+              <CheckCircle2 className="w-3 h-3 shrink-0" />
+              ONLINE
             </span>
           )}
-          {deviceStatus && (
-            <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold border ${
-                deviceStatus.status === "ONLINE"
-                  ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/30"
-                  : "bg-slate-500/15 text-slate-500 border-slate-500/30"
-              }`}
-            >
-              {deviceStatus.status === "ONLINE" ? (
-                <CheckCircle2 className="w-3 h-3 shrink-0" />
-              ) : (
-                <WifiOff className="w-3 h-3 shrink-0" />
-              )}
-              DEVICE {deviceStatus.status}
+          {offlineSensorCount > 0 && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-500/15 text-slate-300 border border-slate-500/30">
+              SENSOR_OFFLINE ({offlineSensorCount})
+            </span>
+          )}
+          {checkPinCount > 0 && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+              <Wrench className="w-3 h-3 shrink-0" />
+              CHECK PIN ({checkPinCount})
             </span>
           )}
           {packet && !dataIsStale && <RiskBadge level={packet.risk_level} />}
-          {dataIsStale && (
+          {packet && dataIsStale && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-rose-500/15 text-rose-500 border border-rose-500/30">
               <AlertTriangle className="w-3 h-3 shrink-0" />
-              STALE DATA — SIGNAL LOST
+              STALE — CHECK GATEWAY
             </span>
           )}
         </div>
       </div>
 
       {!packet ? (
-        <div className="py-8 text-center text-sm text-slate-500">
-          No telemetry received for {config.node_id} yet.
+        <div className="py-8 px-4 rounded-xl border border-dashed border-slate-700/70 bg-slate-950/30 text-center space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400">
+            <Radio className="w-3.5 h-3.5" />
+            OFFLINE — WAITING FOR HARDWARE TELEMETRY
+          </div>
+          <p className="text-xs text-slate-400">
+            Waiting for Raspberry Pi 5 Gateway / ESP32 <code className="font-mono text-amber-300">{config.node_id}</code> on{" "}
+            <code className="font-mono text-violet-300">POST /api/v1/telemetry/ingest</code>.
+          </p>
         </div>
       ) : (
         <>

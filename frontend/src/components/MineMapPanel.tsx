@@ -142,46 +142,57 @@ export function MineMapPanel({
             Underground Roof Support Gallery (-120m)
           </text>
 
-          {/* Link lines */}
+          {/* Animated LoRa 433 MHz Link lines */}
           <line
-            x1="175"
+            x1="156"
             y1="108"
-            x2="380"
+            x2="302"
             y2="108"
             stroke={c1}
             strokeWidth="3"
-            strokeDasharray="6 4"
+            strokeDasharray="8 6"
+            className="animate-dash-flow"
           />
           <line
-            x1="380"
+            x1="458"
             y1="108"
-            x2="585"
+            x2="556"
             y2="108"
             stroke={c2}
             strokeWidth="3"
-            strokeDasharray="6 4"
+            strokeDasharray="8 6"
+            className="animate-dash-flow"
           />
+          {/* Traveling LoRa signal pulses */}
+          <circle r="4" fill="#FBBF24" className="motion-reduce:hidden">
+            <animateMotion dur="1.8s" repeatCount="indefinite" path="M 156 108 L 302 108" />
+          </circle>
+          <circle r="4" fill="#C4B5FD" className="motion-reduce:hidden">
+            <animateMotion dur="1.8s" begin="0.9s" repeatCount="indefinite" path="M 556 108 L 458 108" />
+          </circle>
           {cross && (
             <path
-              d="M 175 148 Q 380 180 585 148"
+              d="M 156 144 Q 380 182 590 144"
               fill="none"
               stroke="#ef4444"
               strokeWidth="2.5"
-              strokeDasharray="5 3"
+              strokeDasharray="6 4"
+              className="animate-dash-flow"
             />
           )}
 
           {/* Node 1 (Surface Shaft) */}
           <g
             transform="translate(120, 108)"
-            className="cursor-pointer"
+            className="cursor-pointer transition-transform duration-200 hover:scale-[1.04]"
             onClick={() => setFocusedNode("node_1")}
           >
-            <circle r="38" fill={c1} fillOpacity="0.12" className="animate-pulse" />
+            <circle r="38" fill="none" stroke={c1} strokeWidth="1.5" strokeOpacity="0.55" className="animate-beacon-wave" style={{ transformOrigin: "0px 0px" }} />
+            <circle r="35" fill={c1} fillOpacity="0.14" className="animate-pulse" />
             <circle
-              r="32"
+              r="30"
               fill={c1}
-              fillOpacity="0.18"
+              fillOpacity="0.20"
               stroke={focusedNode === "node_1" ? "#FBBF24" : c1}
               strokeWidth={focusedNode === "node_1" ? "3" : "2"}
             />
@@ -222,29 +233,64 @@ export function MineMapPanel({
 
           {/* Node 2 (Underground Roof Support) */}
           <g
-            transform="translate(640, 108)"
-            className="cursor-pointer"
+            transform="translate(590, 108)"
+            className="cursor-pointer transition-transform duration-200 hover:scale-[1.04]"
             onClick={() => setFocusedNode("node_2")}
           >
-            <circle r="38" fill={c2} fillOpacity="0.12" className="animate-pulse" />
+            <circle r="38" fill="none" stroke={c2} strokeWidth="1.5" strokeOpacity="0.55" className="animate-beacon-wave" style={{ transformOrigin: "0px 0px", animationDelay: "0.7s" }} />
+            <circle r="35" fill={c2} fillOpacity="0.12" className="animate-pulse" />
             <circle
-              r="32"
+              r="30"
               fill={c2}
               fillOpacity="0.18"
               stroke={focusedNode === "node_2" ? "#FBBF24" : c2}
               strokeWidth={focusedNode === "node_2" ? "3" : "2"}
             />
-            <text textAnchor="middle" y="-6" className="fill-slate-900 dark:fill-slate-100 text-[11px] font-bold">
+            <text textAnchor="middle" y="-5" className="fill-slate-900 dark:fill-slate-100 text-[11px] font-bold">
               NODE 2
             </text>
-            <text textAnchor="middle" y="8" fill={c2} className="text-[10px] font-bold">
+            <text textAnchor="middle" y="9" fill={c2} className="text-[10px] font-bold">
               {r2}
             </text>
-            <text textAnchor="middle" y="50" className="fill-slate-500 dark:fill-slate-400 text-[10px] font-medium">
+            <text textAnchor="middle" y="48" className="fill-slate-500 dark:fill-slate-400 text-[10px] font-medium">
               Underground Roof (DHT11 OFFLINE)
             </text>
           </g>
+
+          {/* Scalable Node N */}
+          <line x1="622" y1="108" x2="672" y2="108" stroke="#8B5CF6" strokeWidth="2" strokeDasharray="4 4" />
+          <g transform="translate(698, 108)">
+            <circle r="24" fill="#8B5CF6" fillOpacity="0.12" stroke="#8B5CF6" strokeWidth="1.75" strokeDasharray="4 3" />
+            <text textAnchor="middle" y="-2" className="fill-violet-300 text-[10px] font-bold">
+              NODE N
+            </text>
+            <text textAnchor="middle" y="10" className="fill-slate-400 text-[8px]">
+              LoRa 433MHz
+            </text>
+          </g>
         </svg>
+
+        {/* End-to-End Signal & AI Pipeline Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-1.5 text-[10px] font-semibold">
+          {[
+            "1. ESP32 Sensors",
+            "2. LoRa 433 MHz TDMA",
+            "3. RPi 5 Gateway",
+            "4. Sensor Fusion",
+            "5. RF + IsoForest AI",
+            "6. Early Warning HMI",
+          ].map((stage, idx) => (
+            <div
+              key={stage}
+              className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700/80 bg-slate-50 dark:bg-[#070B19] text-center text-slate-700 dark:text-slate-300"
+            >
+              <span className={idx === 4 ? "text-amber-400" : idx === 5 ? "text-emerald-400" : ""}>
+                {stage}
+              </span>
+            </div>
+          ))}
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg royal-surface-elevated text-xs">
           <span className="font-semibold text-amber-500 dark:text-amber-300">
             Selected Cross-Section Node:{" "}

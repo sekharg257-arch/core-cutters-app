@@ -5,6 +5,7 @@ import {
   BarChart3,
   Bell,
   BookOpen,
+  Command,
   HelpCircle,
   LogOut,
   Maximize2,
@@ -17,9 +18,11 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
+import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import type { AlertItem, FleetKpis, RiskLevel, RoleType, WsConnectionState } from "../types";
+import { CommandPalette } from "./CommandPalette";
 import { HoldConfirmButton } from "./HoldConfirmButton";
 import { RoyalShieldEmblem } from "./RoyalPrimitives";
 import { SimBanner } from "./SimBanner";
@@ -32,7 +35,7 @@ interface LayoutProps {
   onTabChange: (tab: NavTab) => void;
   openAlertsCount: number;
   kpis: FleetKpis | null;
-  dataMode: "simulated" | "live" | "mixed" | "waiting";
+  dataMode: "live" | "waiting";
   wsState: WsConnectionState;
   criticalNodes: string[];
   openCriticalAlerts: AlertItem[];
@@ -45,19 +48,19 @@ interface LayoutProps {
 
 const WS_BADGE: Record<WsConnectionState, { label: string; dot: string; box: string }> = {
   LIVE_WS: {
-    label: "LIVE (WS)",
+    label: "LIVE HARDWARE (WS)",
     dot: "bg-emerald-500 animate-pulse",
     box: "border-emerald-500/30 bg-emerald-500/10 text-emerald-500",
   },
   RECONNECTING: {
-    label: "RECONNECTING",
+    label: "DISCONNECTED — CHECK GATEWAY",
     dot: "bg-amber-500 animate-pulse",
-    box: "border-amber-500/30 bg-amber-500/10 text-amber-500",
+    box: "border-amber-500/35 bg-amber-500/10 text-amber-500",
   },
   POLLING_FALLBACK: {
-    label: "POLLING FALLBACK",
-    dot: "bg-slate-400",
-    box: "border-slate-400/30 bg-slate-500/10 text-slate-400",
+    label: "DISCONNECTED — CHECK GATEWAY",
+    dot: "bg-rose-500",
+    box: "border-rose-500/35 bg-rose-500/10 text-rose-500",
   },
 };
 
@@ -125,12 +128,12 @@ const ROLE_SUMMARY: Record<RoleType, { title: string; badge: string; desc: strin
   viewer: {
     title: "Viewer Workspace (3 Links)",
     badge: "bg-slate-500/15 text-slate-300 border-slate-500/30",
-    desc: "Read-only access: Live Overview, Analytics & CSV Exports, and Knowledge Hub. Hardware, simulator, and admin controls are restricted.",
+    desc: "Read-only access: Live Hardware Overview, Telemetry Analytics & Exports, and Knowledge Hub. Hardware actuation and admin controls are restricted.",
   },
   operator: {
     title: "Operator Control Room (5 Links)",
     badge: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-    desc: "Operations access: Simulator scenarios, Alert acknowledgement/resolution, Sensor health toggles, Thresholds, and Knowledge Hub.",
+    desc: "Operations access: Hardware node telemetry, Alert acknowledgement/resolution, Sensor health toggles, Thresholds, and Knowledge Hub.",
   },
   admin: {
     title: "Administrator Console (6 Links)",
@@ -163,6 +166,7 @@ export function Layout({
   const [scrolled, setScrolled] = useState(false);
   const [voiceLang, setVoiceLang] = useState<VoiceLang>("en-IN");
   const [guideOpen, setGuideOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [guideStep, setGuideStep] = useState<number>(1);
   const [acknowledging, setAcknowledging] = useState(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -175,6 +179,17 @@ export function Layout({
     const onScroll = () => setScrolled(window.scrollY > 8);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   useEffect(() => {
@@ -221,14 +236,7 @@ export function Layout({
     }
   }, [onAcknowledgeCritical, openCriticalAlerts.length, role, user?.username]);
 
-  const wsBadge =
-    wsState === "LIVE_WS" && dataMode === "simulated"
-      ? {
-          label: "WS CONNECTED • SIM",
-          dot: "bg-amber-400 animate-pulse",
-          box: "border-amber-500/40 bg-amber-500/10 text-amber-500 dark:text-amber-300",
-        }
-      : WS_BADGE[wsState];
+  const wsBadge = WS_BADGE[wsState];
 
   const allNavItems: {
     id: NavTab;
@@ -317,11 +325,7 @@ export function Layout({
             >
               <span className="relative flex h-2 w-2 shrink-0">
                 {wsState === "LIVE_WS" && (
-                  <span
-                    className={`animate-radar-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                      dataMode === "simulated" ? "bg-amber-400" : "bg-emerald-400"
-                    }`}
-                  />
+                  <span className="animate-radar-ping absolute inline-flex h-full w-full rounded-full opacity-75 bg-emerald-400" />
                 )}
                 <span className={`relative inline-flex rounded-full h-2 w-2 ${wsBadge.dot}`} />
               </span>
@@ -331,7 +335,7 @@ export function Layout({
             <button
               type="button"
               onClick={onToggleFocusMode}
-              title={focusMode ? "Exit Focus / Demo Mode" : "Focus / Demo Mode (enlarge key metrics)"}
+              title={focusMode ? "Exit Focus Mode" : "Focus Mode (enlarge key telemetry metrics)"}
               className={`royal-btn whitespace-nowrap shrink-0 hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${
                 focusMode
                   ? "border-amber-400/60 bg-amber-500/15 text-amber-400"
@@ -443,15 +447,25 @@ export function Layout({
               </span>
               <span className="text-slate-600 dark:text-slate-400">{roleMeta.desc}</span>
             </div>
-            {kpis && (
-              <div className="font-mono text-[11px] text-slate-500">
-                Sites: <strong>{kpis.total_sites}</strong> • Nodes:{" "}
-                <strong>
-                  {kpis.reporting_nodes}/{kpis.total_nodes}
-                </strong>{" "}
-                • Open Alerts: <strong>{kpis.open_alerts}</strong>
-              </div>
-            )}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {kpis && (
+                <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+                  Sites: <strong>{kpis.total_sites}</strong> • Nodes:{" "}
+                  <strong>
+                    {kpis.reporting_nodes}/{kpis.total_nodes}
+                  </strong>{" "}
+                  • Open Alerts: <strong>{kpis.open_alerts}</strong>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setPaletteOpen(true)}
+                className="royal-btn inline-flex items-center gap-1 px-2 py-0.5 rounded border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 text-[11px] font-mono text-amber-500 dark:text-amber-300 whitespace-nowrap"
+              >
+                <Command className="w-3 h-3" />
+                <span>Ctrl+K Palette</span>
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -470,7 +484,7 @@ export function Layout({
       {safetyRestoredBanner && !hasCritical && (
         <div
           role="status"
-          className="animate-safe-pulse border-b border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-4 sm:px-6 py-2 text-xs font-semibold flex items-center justify-center gap-2"
+          className="animate-safe-restore border-b border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-4 sm:px-6 py-2 text-xs font-semibold flex items-center justify-center gap-2"
         >
           <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
           <span>{safetyRestoredBanner}</span>
@@ -480,11 +494,11 @@ export function Layout({
       {hasCritical && (
         <div
           role="alert"
-          className="animate-critical-glow border-b border-rose-500/60 bg-rose-600 text-white px-4 sm:px-6 py-2.5"
+          className="animate-hazard-alert border-b border-rose-500/60 bg-rose-600 text-white px-4 sm:px-6 py-2.5"
         >
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex flex-wrap items-center gap-2 font-semibold">
-              <AlertTriangle className="w-4 h-4 shrink-0 animate-pulse" />
+              <AlertTriangle className="w-4 h-4 shrink-0 animate-bounce" />
               <span>
                 CRITICAL ANOMALY ACTIVE
                 {criticalNodes.length > 0 ? ` — ${criticalNodes.map((n) => n.toUpperCase()).join(", ")}` : ""}
@@ -543,9 +557,9 @@ export function Layout({
               {[
                 {
                   step: 1,
-                  title: "1. Simulated vs. Live Hardware Mode:",
+                  title: "1. Real-Time Hardware Ingestion:",
                   color: "text-amber-400",
-                  body: "Check the top banner before acting. Packets tagged SIMULATED are for training/stress testing and never alter physical hardware metrics.",
+                  body: "Generate a Device API Key in Hardware & Nodes and stream ESP32 Node 1 & Node 2 packets via Raspberry Pi 5 Gateway using X-Device-Key on POST /api/v1/telemetry/ingest.",
                 },
                 {
                   step: 2,
@@ -586,6 +600,22 @@ export function Layout({
           </div>
         </div>
       )}
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        role={role}
+        onTabChange={onTabChange}
+        onToggleFocusMode={onToggleFocusMode}
+        onToggleTheme={toggleTheme}
+        onOpenGuide={() => {
+          setGuideStep(1);
+          setGuideOpen(true);
+        }}
+        onExportCsv={() => api.downloadTelemetryExport("csv")}
+        onExportJson={() => api.downloadTelemetryExport("json")}
+        onExportPdf={() => api.downloadShiftReportPdf()}
+      />
     </div>
   );
 }

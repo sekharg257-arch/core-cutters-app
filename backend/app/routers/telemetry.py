@@ -83,6 +83,7 @@ async def ingest_hardware_telemetry(
             is_simulated=alert.is_simulated,
             org_id=record.org_id,
             metric_key=_primary_metric_key(out.get("explainability", {})),
+            db=db,
         )
         await enrich_alert_with_ai_diagnosis(db, record, alert)
     return out
@@ -99,6 +100,7 @@ def get_fleet_summary(
     nodes = db.query(NodeConfig).filter(NodeConfig.org_id == org_id).order_by(NodeConfig.node_id.asc()).all()
     total_sites = db.query(func.count(Site.id)).filter(Site.org_id == org_id).scalar() or 0
     latest_by_node: dict[str, dict | None] = {}
+    node_states: dict[str, dict[str, Any]] = {}
     peak_score = 0.0
     reporting_nodes = 0
 
@@ -117,8 +119,17 @@ def get_fleet_summary(
             if row.anomaly_score is not None:
                 peak_score = max(peak_score, float(row.anomaly_score))
             latest_by_node[n.node_id] = serialize_telemetry(row)
+            node_states[n.node_id] = {
+                "status": "ONLINE" if not row.is_simulated else "SIMULATED",
+                "last_seen_at": row.timestamp.isoformat() if row.timestamp else None,
+            }
         else:
             latest_by_node[n.node_id] = None
+            node_states[n.node_id] = {
+                "status": "OFFLINE",
+                "detail": "WAITING FOR HARDWARE TELEMETRY",
+                "last_seen_at": n.last_seen_at.isoformat() if n.last_seen_at else None,
+            }
 
     total_packets = (
         db.query(func.count(TelemetryRecord.id)).filter(TelemetryRecord.org_id == org_id).scalar() or 0
@@ -137,6 +148,7 @@ def get_fleet_summary(
     )
     return {
         "latest": latest_by_node,
+        "node_states": node_states,
         "kpis": {
             "total_sites": total_sites,
             "total_nodes": len(nodes),
@@ -331,6 +343,9 @@ def get_telemetry_forecast(
     records = [serialize_telemetry(r) for r in reversed(rows)]
     forecast = generate_node_forecast(records)
     forecast["node_id"] = node_id
+    if not records:
+        forecast["status"] = "OFFLINE"
+        forecast["message"] = "WAITING FOR HARDWARE TELEMETRY — no real sensor packets received yet."
     return forecast
 
 
@@ -437,6 +452,41 @@ def export_telemetry_csv(
         content=buf.getvalue(),
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=core_cutters_telemetry.csv"},
+    )
+
+
+@router.get("/export")
+def export_telemetry_audit(
+    format: Literal["csv", "json"] = "csv",
+    node_id: str = "all",
+    mode: Literal["all", "simulated", "live"] = "all",
+    limit: int = Query(default=300, ge=1, le=2000),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Stream telemetry records as downloadable CSV or JSON for offline safety audits."""
+    if format == "csv":
+        return export_telemetry_csv(
+            node_id=node_id,
+            mode=mode,
+            limit=limit,
+            current_user=current_user,
+            db=db,
+        )
+
+    q = db.query(TelemetryRecord).filter(TelemetryRecord.org_id == current_user.org_id)
+    if node_id != "all":
+        q = q.filter(TelemetryRecord.node_id == node_id)
+    if mode == "simulated":
+        q = q.filter(TelemetryRecord.is_simulated.is_(True))
+    elif mode == "live":
+        q = q.filter(TelemetryRecord.is_simulated.is_(False))
+    rows = q.order_by(TelemetryRecord.timestamp.desc(), TelemetryRecord.id.desc()).limit(limit).all()
+    records = [serialize_telemetry(r) for r in reversed(rows)]
+    return Response(
+        content=json.dumps({"count": len(records), "records": records}, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": "attachment; filename=core_cutters_telemetry.json"},
     )
 
 

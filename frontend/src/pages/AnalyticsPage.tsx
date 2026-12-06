@@ -19,7 +19,7 @@ const RANGE_OPTIONS: Record<
 
 export function AnalyticsPage({ history }: { history: TelemetryPacket[] }) {
   const [nodeFilter, setNodeFilter] = useState<"all" | "node_1" | "node_2">("all");
-  const [modeFilter, setModeFilter] = useState<"all" | "simulated" | "live">("all");
+  const modeFilter = "live" as const;
   const [rangePreset, setRangePreset] = useState<RangePreset>("live_buffer");
   const [serverHistory, setServerHistory] = useState<TelemetryPacket[] | null>(null);
   const [loadingRange, setLoadingRange] = useState(false);
@@ -50,9 +50,8 @@ export function AnalyticsPage({ history }: { history: TelemetryPacket[] }) {
 
   const sourceHistory = rangePreset === "live_buffer" ? history : serverHistory ?? [];
   const filtered = sourceHistory.filter((p) => {
+    if (p.is_simulated) return false;
     if (nodeFilter !== "all" && p.node_id !== nodeFilter) return false;
-    if (modeFilter === "simulated" && !p.is_simulated) return false;
-    if (modeFilter === "live" && p.is_simulated) return false;
     return true;
   });
 
@@ -62,9 +61,9 @@ export function AnalyticsPage({ history }: { history: TelemetryPacket[] }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
         <div>
-          <h2 className="text-base font-bold">Time-Series Telemetry & Packet Inspector</h2>
+          <h2 className="text-base font-bold">Time-Series Telemetry &amp; Hardware Packet Inspector</h2>
           <p className="text-xs text-slate-500">
-            Live hardware packets and simulated scenarios are strictly tracked and labeled separately.
+            Verified real-hardware packets ingested from ESP32 nodes &amp; Raspberry Pi 5 gateways.
             {loadingRange ? " Loading downsampled history..." : ""}
           </p>
         </div>
@@ -90,15 +89,6 @@ export function AnalyticsPage({ history }: { history: TelemetryPacket[] }) {
             <option value="all">All Nodes</option>
             <option value="node_1">Node 1 Only</option>
             <option value="node_2">Node 2 Only</option>
-          </select>
-          <select
-            value={modeFilter}
-            onChange={(e) => setModeFilter(e.target.value as "all" | "simulated" | "live")}
-            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-          >
-            <option value="all">All Sources</option>
-            <option value="simulated">Simulated Only</option>
-            <option value="live">Live Hardware Only</option>
           </select>
           <button
             onClick={() => api.downloadTelemetryCsv(nodeFilter, modeFilter)}
@@ -143,13 +133,7 @@ export function AnalyticsPage({ history }: { history: TelemetryPacket[] }) {
                   </td>
                   <td className="px-4 py-2.5 font-semibold">{row.node_id}</td>
                   <td className="px-4 py-2.5">
-                    {row.is_simulated ? (
-                      <span className="text-amber-500 font-medium">
-                        SIM ({row.scenario ?? "normal"})
-                      </span>
-                    ) : (
-                      <span className="text-emerald-500 font-medium">LIVE</span>
-                    )}
+                    <span className="text-emerald-500 font-medium">LIVE HARDWARE</span>
                   </td>
                   <td className="px-4 py-2.5">
                     <RiskBadge level={row.risk_level} />

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-05T19:36:53.699481+00:00",
+  "generated_at": "2026-12-06T04:04:34.525918+00:00",
   "split_strategy": "stratified_80_20",
   "leak_free_audit": {
     "threshold_tuning_fold": "validation_fold_only",
