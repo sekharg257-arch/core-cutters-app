@@ -134,7 +134,7 @@ export function LiveWaveformStrip({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-400 tabular-nums">
+        <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-[#334155] dark:text-[#CBD5E1] tabular-nums">
           <span className="inline-flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-amber-400" />
             N1 MQ-4: {typeof node1?.readings.mq4_adc === "number" ? `${node1.readings.mq4_adc.toFixed(0)} ADC` : "—"}

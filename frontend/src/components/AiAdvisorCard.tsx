@@ -118,7 +118,7 @@ export function AiAdvisorCard() {
           </div>
           <div>
             <h3 className="text-base font-bold">AI Safety & RAG Regulatory Copilot</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[#334155] dark:text-[#E2E8F0]">
               Grounded in CMR 2017 / DGMS SOPs, 10-frame telemetry trend & Hybrid ML scores
             </p>
           </div>
@@ -127,7 +127,7 @@ export function AiAdvisorCard() {
         <select
           value={nodeId}
           onChange={(e) => setNodeId(e.target.value as "node_1" | "node_2")}
-          className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+          className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] text-xs"
         >
           <option value="node_1">Analyze Node 1</option>
           <option value="node_2">Analyze Node 2</option>
@@ -164,7 +164,7 @@ export function AiAdvisorCard() {
       )}
 
       {result && (
-        <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+        <div className="p-4 rounded-lg bg-white dark:bg-[#1E293B]/60 border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span
@@ -176,29 +176,29 @@ export function AiAdvisorCard() {
               >
                 {isGemini ? "Gemini AI" : "Local Fallback"}
               </span>
-              <span className="font-mono text-[11px] text-slate-500">
+              <span className="font-mono text-[11px] text-[#334155] dark:text-[#CBD5E1]">
                 {result.model_used ?? result.model}
               </span>
               {result.cached && (
-                <span className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-[10px] text-slate-500">
+                <span className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-[10px] text-[#334155] dark:text-[#CBD5E1]">
                   CACHED (30s)
                 </span>
               )}
             </div>
-            <span className="font-mono font-semibold text-slate-500">
+            <span className="font-mono font-semibold text-[#334155] dark:text-[#CBD5E1]">
               {result.severity_assessment}
             </span>
           </div>
 
           <div className="space-y-1.5">
             <div>
-              <span className="font-semibold text-slate-500 uppercase text-[10px]">Root Cause:</span>
+              <span className="font-semibold text-[#334155] dark:text-[#CBD5E1] uppercase text-[10px]">Root Cause:</span>
               <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed mt-0.5">
                 {result.root_cause}
               </p>
             </div>
             <div>
-              <span className="font-semibold text-slate-500 uppercase text-[10px]">
+              <span className="font-semibold text-[#334155] dark:text-[#CBD5E1] uppercase text-[10px]">
                 Sensor Fault Likelihood:
               </span>{" "}
               <span className="text-slate-700 dark:text-slate-300 font-medium">
@@ -209,7 +209,7 @@ export function AiAdvisorCard() {
 
           {result.recommended_actions.length > 0 && (
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
-              <div className="font-semibold text-slate-500 uppercase text-[10px] mb-1">
+              <div className="font-semibold text-[#334155] dark:text-[#CBD5E1] uppercase text-[10px] mb-1">
                 Recommended Operator Actions
               </div>
               <ul className="space-y-1 text-slate-600 dark:text-slate-300">
@@ -222,11 +222,11 @@ export function AiAdvisorCard() {
 
           {result.citations && result.citations.length > 0 && (
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1">
-              <div className="flex items-center gap-1 font-semibold text-slate-500 uppercase text-[10px]">
+              <div className="flex items-center gap-1 font-semibold text-[#334155] dark:text-[#CBD5E1] uppercase text-[10px]">
                 <BookOpen className="w-3 h-3" /> Cited CMR 2017 / DGMS SOPs
               </div>
               {result.citations.map((c) => (
-                <div key={c.id} className="text-[11px] text-slate-500">
+                <div key={c.id} className="text-[11px] text-[#334155] dark:text-[#CBD5E1]">
                   <strong className="text-indigo-400">{c.id}</strong> ({c.source}): {c.title}
                 </div>
               ))}
@@ -236,7 +236,7 @@ export function AiAdvisorCard() {
       )}
 
       <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#334155] dark:text-[#CBD5E1]">
           <MessageSquare className="w-3.5 h-3.5 text-indigo-500" />
           <span>Ask Mine Safety Copilot (Live Status & CMR 2017 / DGMS SOPs)</span>
         </div>
@@ -246,7 +246,7 @@ export function AiAdvisorCard() {
             value={chatQuestion}
             onChange={(e) => setChatQuestion(e.target.value)}
             placeholder="e.g. What is the CMR 2017 methane withdrawal limit or current roof sag risk?"
-            className="flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+            className="flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] text-xs"
           />
           <button
             type="button"
@@ -255,7 +255,7 @@ export function AiAdvisorCard() {
             className={`px-2.5 py-2 rounded-lg border text-xs font-semibold ${
               listening
                 ? "border-rose-500 bg-rose-500/15 text-rose-500 animate-pulse"
-                : "border-slate-300 dark:border-slate-700 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                : "border-slate-300 dark:border-slate-700 text-[#334155] dark:text-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-slate-800"
             }`}
           >
             {listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
@@ -271,16 +271,16 @@ export function AiAdvisorCard() {
         </form>
 
         {chatReply && (
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+          <div className="p-3 rounded-lg bg-white dark:bg-[#1E293B]/60 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[11px] text-slate-500">{chatReply.context_summary}</span>
+              <span className="font-mono text-[11px] text-[#334155] dark:text-[#CBD5E1]">{chatReply.context_summary}</span>
               <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-400 font-semibold text-[10px]">
                 {chatReply.provider === "gemini" ? "Gemini AI" : "Local RAG"}
               </span>
             </div>
             <p className="text-slate-800 dark:text-slate-200 leading-relaxed">{chatReply.answer}</p>
             {chatReply.citations.length > 0 && (
-              <div className="text-[11px] text-slate-500">
+              <div className="text-[11px] text-[#334155] dark:text-[#CBD5E1]">
                 Sources: {chatReply.citations.map((c) => `${c.id} (${c.source})`).join(" • ")}
               </div>
             )}

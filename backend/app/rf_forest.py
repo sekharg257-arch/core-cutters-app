@@ -69,12 +69,14 @@ class NumpyRandomForestClassifier:
         min_samples_leaf: int = 2,
         random_state: int = 42,
         extra_trees: bool = False,
+        class_weight_power: float = 1.0,
     ) -> None:
         self.n_estimators = n_estimators
         self.max_depth = max_depth
         self.min_samples_leaf = min_samples_leaf
         self.random_state = random_state
         self.extra_trees = extra_trees
+        self.class_weight_power = class_weight_power
         self.classes_: np.ndarray = np.array([])
         self.trees_: list[dict[str, Any]] = []
         self.feature_importances_: np.ndarray = np.array([])
@@ -137,9 +139,9 @@ class NumpyRandomForestClassifier:
                     continue
                 if self.extra_trees and len(uniq) > 2:
                     lo, hi = float(uniq[0]), float(uniq[-1])
-                    cand_thresholds = rng.uniform(lo, hi, size=min(8, len(uniq) - 1))
-                elif len(uniq) > 24:
-                    qs = np.linspace(0.05, 0.95, 19)
+                    cand_thresholds = rng.uniform(lo, hi, size=min(12, len(uniq) - 1))
+                elif len(uniq) > 28:
+                    qs = np.linspace(0.03, 0.97, 28)
                     cand_thresholds = np.unique(np.quantile(col, qs))
                 else:
                     cand_thresholds = 0.5 * (uniq[:-1] + uniq[1:])
@@ -190,9 +192,10 @@ class NumpyRandomForestClassifier:
         n_classes = len(classes)
         n_samples, n_features = X.shape
 
-        # Balanced class weights
+        # Balanced class weights (tempered via class_weight_power for high-skew datasets)
         raw_counts = np.bincount(y_idx, minlength=n_classes).astype(np.float64)
-        class_weights = n_samples / (n_classes * np.maximum(raw_counts, 1.0))
+        base_weights = n_samples / (n_classes * np.maximum(raw_counts, 1.0))
+        class_weights = np.power(base_weights, self.class_weight_power)
 
         rng = np.random.default_rng(self.random_state)
         imp_accum = np.zeros(n_features, dtype=np.float64)
@@ -231,6 +234,7 @@ class NumpyExtraTreesClassifier(NumpyRandomForestClassifier):
         max_depth: int = 12,
         min_samples_leaf: int = 2,
         random_state: int = 42,
+        class_weight_power: float = 1.0,
     ) -> None:
         super().__init__(
             n_estimators=n_estimators,
@@ -238,6 +242,7 @@ class NumpyExtraTreesClassifier(NumpyRandomForestClassifier):
             min_samples_leaf=min_samples_leaf,
             random_state=random_state,
             extra_trees=True,
+            class_weight_power=class_weight_power,
         )
 
 
@@ -251,12 +256,14 @@ class NumpyGradientBoostingClassifier:
         max_depth: int = 3,
         min_samples_leaf: int = 5,
         random_state: int = 42,
+        class_weight_power: float = 0.55,
     ) -> None:
         self.n_estimators = n_estimators
         self.learning_rate = learning_rate
         self.max_depth = max_depth
         self.min_samples_leaf = min_samples_leaf
         self.random_state = random_state
+        self.class_weight_power = class_weight_power
         self.classes_: np.ndarray = np.array([])
         self.base_score_: float = 0.0
         self.trees_: list[dict[str, Any]] = []
@@ -300,7 +307,7 @@ class NumpyGradientBoostingClassifier:
             s_total = float(np.sum(w_sub * r_sub))
             base_score = (s_total * s_total) / w_sum
             rng_node = np.random.default_rng(self.random_state + nid + depth * 97)
-            max_feats = min(n_features, max(8, 2 * int(np.sqrt(n_features))))
+            max_feats = n_features if n_features <= 24 else min(n_features, max(10, 2 * int(np.sqrt(n_features))))
             cand_feats = (
                 rng_node.choice(n_features, size=max_feats, replace=False)
                 if n_features > max_feats
@@ -327,8 +334,8 @@ class NumpyGradientBoostingClassifier:
                 ]
                 if len(valid_pos) == 0:
                     continue
-                if len(valid_pos) > 16:
-                    valid_pos = valid_pos[np.linspace(0, len(valid_pos) - 1, 16, dtype=int)]
+                if len(valid_pos) > 28:
+                    valid_pos = valid_pos[np.linspace(0, len(valid_pos) - 1, 28, dtype=int)]
 
                 wl = cw[valid_pos]
                 wr = w_sum - wl
@@ -395,7 +402,9 @@ class NumpyGradientBoostingClassifier:
         y_bin = (y_idx == 1).astype(np.float64)
         pos_cnt = max(1.0, float(np.sum(y_bin == 1)))
         neg_cnt = max(1.0, float(np.sum(y_bin == 0)))
-        weights = np.where(y_bin == 1, neg_cnt / pos_cnt, 1.0)
+        imbalance_ratio = max(neg_cnt / pos_cnt, 1.0)
+        pos_weight = float(np.power(imbalance_ratio, self.class_weight_power))
+        weights = np.where(y_bin == 1, pos_weight, 1.0)
         weights = weights / np.mean(weights)
 
         p0 = float(np.clip(np.sum(weights * y_bin) / np.sum(weights), 1e-4, 1.0 - 1e-4))

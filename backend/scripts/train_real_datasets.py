@@ -182,7 +182,7 @@ def _tune_threshold_on_val(
     best_thr = 0.50
     best_f1 = -1.0
     idx_map = {c: i for i, c in enumerate(classes)}
-    for thr in np.linspace(0.20, 0.75, 23):
+    for thr in np.linspace(0.15, 0.92, 32):
         preds = np.where(pos_scores >= thr, pos_cls, neg_cls)
         cm = np.zeros((2, 2), dtype=int)
         for yt, yp in zip(y_val, preds):
@@ -261,6 +261,7 @@ def _classification_metrics(
             f1_t.append((2 * p_t * r_t / (p_t + r_t)) if (p_t + r_t) > 0 else 0.0)
         out["optimal_threshold"] = round(thr, 3)
         out["calibrated_f1_macro"] = round(float(np.mean(f1_t)), 4)
+        out["calibrated_accuracy"] = round(float(np.mean(y_true == preds_thr)), 4)
     return out
 
 
@@ -308,7 +309,11 @@ def _fit_model_family(
             return proba_val, proba_test, y_pred_test, classes, "scikit-learn"
         except (ImportError, OSError):
             clf = NumpyRandomForestClassifier(
-                n_estimators=40, max_depth=8, min_samples_leaf=2, random_state=42
+                n_estimators=60,
+                max_depth=10,
+                min_samples_leaf=2,
+                class_weight_power=0.70,
+                random_state=42,
             )
             clf.fit(X_fit, y_fit)
             classes = [str(c) for c in clf.classes_]
@@ -319,7 +324,11 @@ def _fit_model_family(
 
     if model_kind == "extra_trees":
         clf = NumpyExtraTreesClassifier(
-            n_estimators=40, max_depth=9, min_samples_leaf=2, random_state=43
+            n_estimators=60,
+            max_depth=10,
+            min_samples_leaf=2,
+            class_weight_power=0.70,
+            random_state=43,
         )
         clf.fit(X_fit, y_fit)
         classes = [str(c) for c in clf.classes_]
@@ -330,7 +339,12 @@ def _fit_model_family(
 
     if model_kind == "gradient_boosting":
         clf = NumpyGradientBoostingClassifier(
-            n_estimators=25, learning_rate=0.14, max_depth=3, min_samples_leaf=5, random_state=44
+            n_estimators=42,
+            learning_rate=0.10,
+            max_depth=4,
+            min_samples_leaf=5,
+            class_weight_power=0.55,
+            random_state=44,
         )
         clf.fit(X_fit, y_fit)
         classes = [str(c) for c in clf.classes_]
@@ -416,6 +430,15 @@ def load_seismic_bumps() -> tuple[np.ndarray, np.ndarray, str]:
             else:
                 vec.append(float(tok))
         label = "HAZARD" if parts[-1] == "1" else "NON_HAZARD"
+        # Causal domain ratios: seismic energy/bump, seismoacoustic interaction, multi-band bumps
+        nbumps_total = float(vec[8])
+        energy_tot = float(vec[16])
+        max_energy = float(vec[17])
+        energy_per_bump = energy_tot / max(1.0, nbumps_total)
+        high_band_bumps = float(vec[11]) + float(vec[12]) + float(vec[13])
+        seismo_hazard_prod = (float(vec[0]) + 1.0) * (float(vec[1]) + 1.0) * (float(vec[7]) + 1.0)
+        energy_concentration = max_energy / max(1.0, energy_tot)
+        vec.extend([energy_per_bump, high_band_bumps, seismo_hazard_prod, energy_concentration])
         X_rows.append(vec)
         y_rows.append(label)
 

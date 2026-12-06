@@ -212,7 +212,7 @@ export function AdminPage({
             </div>
             <div>
               <h2 className="text-base font-bold">{organization.name}</h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">
                 Tenant Slug: <code className="font-mono">{organization.slug}</code> • Plan:{" "}
                 <strong className="uppercase text-indigo-500">{organization.plan}</strong>
               </p>
@@ -230,7 +230,7 @@ export function AdminPage({
           <Sparkles className="w-5 h-5 text-indigo-500" />
           <div>
             <h3 className="text-base font-bold">8-Character User ID & Password Generator</h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">
               Instantly generate an isolated 8-char User ID and 8-char password to share with a friend, tester, or customer.
             </p>
           </div>
@@ -242,19 +242,19 @@ export function AdminPage({
             placeholder="Person / Client Name"
             value={genName}
             onChange={(e) => setGenName(e.target.value)}
-            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
           />
           <input
             type="email"
             placeholder="Optional Email (e.g. king@mine.com)"
             value={genEmail}
             onChange={(e) => setGenEmail(e.target.value)}
-            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
           />
           <select
             value={genRole}
             onChange={(e) => setGenRole(e.target.value as RoleType)}
-            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
           >
             <option value="viewer">Viewer (Read-Only)</option>
             <option value="operator">Operator (Control Room)</option>
@@ -278,7 +278,7 @@ export function AdminPage({
                 User ID: <strong>{generated.generated_user_id}</strong> • Password:{" "}
                 <strong>{generated.generated_password}</strong>
               </div>
-              <div className="text-[11px] text-slate-500">
+              <div className="text-[11px] text-[#334155] dark:text-[#CBD5E1]">
                 Save now — the plain password is shown only once and stored hashed with bcrypt.
               </div>
             </div>
@@ -306,21 +306,21 @@ export function AdminPage({
             placeholder="Username"
             value={newUsername}
             onChange={(e) => setNewUsername(e.target.value)}
-            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
           />
           <input
             type="email"
             placeholder="Email (optional)"
             value={newEmail}
             onChange={(e) => setNewEmail(e.target.value)}
-            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
           />
           <input
             required
             placeholder="Full Name"
             value={newFullName}
             onChange={(e) => setNewFullName(e.target.value)}
-            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
           />
           <input
             required
@@ -328,12 +328,12 @@ export function AdminPage({
             placeholder="Password (6+)"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
           />
           <select
             value={newRole}
             onChange={(e) => setNewRole(e.target.value as RoleType)}
-            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
           >
             <option value="viewer">Viewer</option>
             <option value="operator">Operator</option>
@@ -349,7 +349,7 @@ export function AdminPage({
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-100 dark:bg-slate-950 text-slate-500 uppercase">
+            <thead className="bg-[#F1F5F9] dark:bg-[#162033] text-[#1E293B] dark:text-[#E2E8F0] uppercase">
               <tr>
                 <th className="px-3 py-2">8-Char ID</th>
                 <th className="px-3 py-2">Username / Email</th>
@@ -367,7 +367,7 @@ export function AdminPage({
                   </td>
                   <td className="px-3 py-2">
                     <div className="font-mono">{u.username}</div>
-                    {u.email && <div className="text-slate-500">{u.email}</div>}
+                    {u.email && <div className="text-[#334155] dark:text-[#CBD5E1]">{u.email}</div>}
                   </td>
                   <td className="px-3 py-2">{u.full_name}</td>
                   <td className="px-3 py-2">
@@ -384,7 +384,7 @@ export function AdminPage({
                           },
                         }))
                       }
-                      className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 uppercase font-semibold text-indigo-500"
+                      className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] uppercase font-semibold text-indigo-500"
                     >
                       <option value="admin">Admin</option>
                       <option value="operator">Operator</option>
@@ -444,14 +444,14 @@ export function AdminPage({
               placeholder="Site Name"
               value={siteName}
               onChange={(e) => setSiteName(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
             />
             <input
               required
               placeholder="Location / Sector"
               value={siteLocation}
               onChange={(e) => setSiteLocation(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
             />
             <button
               type="submit"
@@ -464,12 +464,12 @@ export function AdminPage({
             {sites.map((s) => (
               <div
                 key={s.id}
-                className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60"
+                className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1E293B]/60"
               >
                 <div className="font-bold">
                   #{s.id} — {s.name}
                 </div>
-                <div className="text-slate-500">{s.location}</div>
+                <div className="text-[#334155] dark:text-[#CBD5E1]">{s.location}</div>
               </div>
             ))}
           </div>
@@ -487,7 +487,7 @@ export function AdminPage({
               placeholder="Current Password"
               value={currPass}
               onChange={(e) => setCurrPass(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
             />
             <input
               required
@@ -495,7 +495,7 @@ export function AdminPage({
               placeholder="New Password (min 8 chars)"
               value={nextPass}
               onChange={(e) => setNextPass(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
             />
             <button
               type="submit"
@@ -514,7 +514,7 @@ export function AdminPage({
             <h3 className="text-base font-bold">Active Learning & TinyML Firmware Export</h3>
           </div>
           {mlStats && (
-            <span className="text-xs font-mono text-slate-500">
+            <span className="text-xs font-mono text-[#334155] dark:text-[#CBD5E1]">
               Active F1: {String(mlStats.metrics.f1_macro ?? "N/A")} • Operator Feedback Samples:{" "}
               {mlStats.feedback_samples}
             </span>
@@ -561,7 +561,7 @@ export function AdminPage({
           )}
         </div>
         {auditIntegrity && (
-          <div className="text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs text-[#334155] dark:text-[#CBD5E1] flex flex-wrap items-center justify-between gap-2">
             <span>
               Total Verified Entries: <strong>{auditIntegrity.total_entries}</strong> • Chain Head:{" "}
               <code className="font-mono">{auditIntegrity.chain_head_hash.slice(0, 18)}…</code>

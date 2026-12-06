@@ -1,0 +1,15 @@
+{
+  "source": "open-meteo",
+  "live": true,
+  "latitude": 23.7957,
+  "longitude": 86.4304,
+  "observed_at": "2026-12-06T05:45",
+  "temperature_c": 23.0,
+  "humidity_pct": 62.0,
+  "surface_pressure_hpa": 986.1,
+  "rainfall_mm": 0.0,
+  "barometric_drop_hpa": 0.0,
+  "methane_outgassing_risk": "ELEVATED",
+  "rainfall_seepage_risk": "LOW",
+  "advisory": "Surface barometric trough detected: declining atmospheric pressure encourages goaf methane (CH4) migration into active headings. Increase Node 1/Node 2 airflow."
+}

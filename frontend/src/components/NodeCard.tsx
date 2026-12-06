@@ -70,7 +70,7 @@ function RangeGaugeBar({ value, spec }: { value: unknown; spec: RangeSpec }) {
           style={{ left: `${markerPct}%` }}
         />
       </div>
-      <div className="flex justify-between text-[9px] uppercase tracking-wider text-slate-400 mt-0.5">
+      <div className="flex justify-between text-[9px] uppercase tracking-wider text-[#334155] dark:text-[#CBD5E1] mt-0.5 font-semibold">
         <span>{spec.invert ? "Crit" : "Safe"}</span>
         <span>Warn</span>
         <span>{spec.invert ? "Safe" : "Crit"}</span>
@@ -117,16 +117,16 @@ function SensorTile({
       key={isCheckPin && !unavailable ? `pin-fault-${label}-${String(rawValue)}` : label}
       className={`p-3 rounded-lg border transition-[border-color,background-color,box-shadow] duration-200 ${
         unavailable
-          ? "border-dashed border-slate-300 dark:border-slate-700 bg-slate-100/60 dark:bg-[#0B1120]/60"
+          ? "border-dashed border-[#94A3B8] dark:border-slate-500 bg-[#F1F5F9] dark:bg-[#162033]"
           : hasFault
-            ? "animate-error-shake border-amber-500/70 bg-amber-500/5 dark:bg-amber-950/25"
-            : "border-slate-200 dark:border-slate-700/70 bg-slate-50 dark:bg-[#1E293B]/65"
+            ? "animate-error-shake border-amber-600 dark:border-amber-400 bg-amber-50 dark:bg-[#78350F]/45"
+            : "border-[#CBD5E1] dark:border-[rgba(148,163,184,0.28)] bg-[#F1F5F9] dark:bg-[#162033]"
       }`}
     >
       <div className="flex items-center justify-between gap-2 mb-1">
-        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{label}</span>
+        <span className="text-xs font-semibold text-[#1E293B] dark:text-[#E2E8F0]">{label}</span>
         {isCheckPin && !unavailable ? (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-500 border border-amber-500/40">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-950 border border-amber-600 dark:bg-[#78350F]/90 dark:text-[#FEF08A] dark:border-[#F59E0B]">
             <Wrench className="w-3 h-3 shrink-0" />
             CHECK PIN
           </span>
@@ -135,7 +135,7 @@ function SensorTile({
         )}
       </div>
       <div
-        className={`${focusMode ? "text-2xl" : "text-lg"} font-bold font-mono tracking-tight tabular-nums`}
+        className={`${focusMode ? "text-2xl" : "text-lg"} font-bold font-mono tracking-tight tabular-nums text-[#090D16] dark:text-white`}
       >
         {unavailable
           ? health === "NOT_INSTALLED"
@@ -149,12 +149,12 @@ function SensorTile({
         <RangeGaugeBar value={rawValue} spec={rangeSpec} />
       )}
       {wiringWarning && (
-        <p className="text-[11px] font-normal text-amber-600 dark:text-amber-300 mt-1">
+        <p className="text-[11px] font-medium text-amber-900 dark:text-[#FDE68A] mt-1">
           {wiringWarning}
         </p>
       )}
       {hint && !wiringWarning && (
-        <p className="text-[11px] font-normal text-slate-500 dark:text-slate-400 mt-1">{hint}</p>
+        <p className="text-[11px] font-normal text-[#334155] dark:text-[#CBD5E1] mt-1">{hint}</p>
       )}
     </div>
   );
@@ -253,15 +253,13 @@ export function NodeCard({
   return (
     <div
       className={`royal-card p-5 animate-card-reveal transition-all duration-300 ease-out ${
-        dataIsStale ? "opacity-60" : "opacity-100"
-      } ${
         isCritical
-          ? "border-rose-500/80 animate-hazard-alert"
-          : isWarning
-            ? "border-amber-500/65"
+          ? "border-rose-500 animate-hazard-alert"
+          : isWarning || dataIsStale
+            ? "border-amber-500"
             : isSurfaceNode
-              ? "border-amber-500/35 hover:border-amber-400/60"
-              : "border-violet-500/35 hover:border-violet-400/60"
+              ? "border-[#CBD5E1] dark:border-amber-500/50 hover:border-amber-500"
+              : "border-[#CBD5E1] dark:border-violet-400/50 hover:border-violet-400"
       }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
@@ -269,8 +267,8 @@ export function NodeCard({
           <div
             className={`p-2 rounded-lg transition-colors duration-300 ${
               isSurfaceNode
-                ? "bg-amber-500/15 text-amber-400 border border-amber-500/30"
-                : "bg-violet-500/15 text-violet-300 border border-violet-500/30"
+                ? "bg-amber-50 text-amber-900 border border-amber-500 dark:bg-[#78350F]/80 dark:text-[#FEF08A] dark:border-[#F59E0B]"
+                : "bg-violet-50 text-violet-900 border border-violet-500 dark:bg-[#4C1D95]/80 dark:text-[#C4B5FD] dark:border-violet-400"
             }`}
           >
             <Cpu className="w-5 h-5" />
@@ -282,18 +280,18 @@ export function NodeCard({
                   tone={isCritical ? "crimson" : isWarning ? "amber" : "emerald"}
                 />
               )}
-              <h2 className="text-base font-semibold">{config.name}</h2>
+              <h2 className="text-base font-semibold text-[#090D16] dark:text-white">{config.name}</h2>
               <span
                 className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${
                   isSurfaceNode
-                    ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
-                    : "bg-violet-500/15 text-violet-300 border-violet-500/30"
+                    ? "bg-amber-50 text-amber-950 border-amber-600 dark:bg-[#78350F]/85 dark:text-[#FEF08A] dark:border-[#F59E0B]"
+                    : "bg-violet-50 text-violet-950 border-violet-600 dark:bg-[#4C1D95]/80 dark:text-[#C4B5FD] dark:border-violet-400"
                 }`}
               >
                 {isSurfaceNode ? "Node 1 · Surface/Face (Gold)" : "Node 2 · Underground (Amethyst)"}
               </span>
             </div>
-            <p className="text-xs font-normal text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums font-mono">
+            <p className="text-xs font-normal text-[#334155] dark:text-[#CBD5E1] mt-0.5 tabular-nums font-mono">
               {config.location_label} •{" "}
               {packet && elapsedSec !== null
                 ? `Last packet: ${new Date(packet.timestamp).toLocaleTimeString()} (${elapsedSec}s ago)`
@@ -308,35 +306,35 @@ export function NodeCard({
 
         <div className="flex flex-wrap items-center gap-2">
           {!packet || deviceStatus?.status === "OFFLINE" || dataIsStale ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-rose-50 text-rose-950 border border-rose-600 dark:bg-[#881337]/90 dark:text-[#FECDD3] dark:border-[#F43F5E]">
               <WifiOff className="w-3 h-3 shrink-0" />
               {packet ? "OFFLINE — STALE SIGNAL" : "OFFLINE — NO PACKETS"}
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-950 border border-emerald-600 dark:bg-[#064E3B]/90 dark:text-[#6EE7B7] dark:border-[#10B981]">
               <CheckCircle2 className="w-3 h-3 shrink-0" />
               ONLINE
             </span>
           )}
           {offlineSensorCount > 0 && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-500/15 text-slate-300 border border-slate-500/30">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-900 border border-slate-400 dark:bg-[#162033] dark:text-[#E2E8F0] dark:border-slate-500">
               SENSOR_OFFLINE ({offlineSensorCount})
             </span>
           )}
           {checkPinCount > 0 && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-950 border border-amber-600 dark:bg-[#78350F]/90 dark:text-[#FEF08A] dark:border-[#F59E0B]">
               <Wrench className="w-3 h-3 shrink-0" />
               CHECK PIN ({checkPinCount})
             </span>
           )}
           {packet?.explainability.precursor_dynamics?.precursor_active && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-violet-500/20 text-violet-300 border border-violet-500/40">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-violet-50 text-violet-950 border border-violet-600 dark:bg-[#4C1D95]/85 dark:text-[#C4B5FD] dark:border-violet-400">
               5m/15m PRECURSOR ({packet.explainability.precursor_dynamics.overall_urgency.toFixed(2)})
             </span>
           )}
           {packet && !dataIsStale && <RiskBadge level={packet.risk_level} />}
           {packet && dataIsStale && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-rose-500/15 text-rose-500 border border-rose-500/30">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-rose-50 text-rose-950 border border-rose-600 dark:bg-[#881337]/90 dark:text-[#FECDD3] dark:border-[#F43F5E]">
               <AlertTriangle className="w-3 h-3 shrink-0" />
               STALE — CHECK GATEWAY
             </span>
@@ -345,14 +343,14 @@ export function NodeCard({
       </div>
 
       {!packet ? (
-        <div className="py-8 px-4 rounded-xl border border-dashed border-slate-700/70 bg-slate-950/30 text-center space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400">
+        <div className="py-8 px-4 rounded-xl border border-dashed border-[#94A3B8] dark:border-slate-500 royal-surface-elevated text-center space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-[#FEF08A]">
             <Radio className="w-3.5 h-3.5" />
             OFFLINE — WAITING FOR HARDWARE TELEMETRY
           </div>
-          <p className="text-xs text-slate-400">
-            Waiting for Raspberry Pi 5 Gateway / ESP32 <code className="font-mono text-amber-300">{config.node_id}</code> on{" "}
-            <code className="font-mono text-violet-300">POST /api/v1/telemetry/ingest</code>.
+          <p className="text-xs text-[#334155] dark:text-[#E2E8F0]">
+            Waiting for Raspberry Pi 5 Gateway / ESP32 <code className="font-mono font-semibold text-amber-900 dark:text-[#FEF08A]">{config.node_id}</code> on{" "}
+            <code className="font-mono font-semibold text-violet-900 dark:text-[#C4B5FD]">POST /api/v1/telemetry/ingest</code>.
           </p>
         </div>
       ) : (
@@ -456,14 +454,14 @@ export function NodeCard({
             )}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-4">
+          <div className="mt-4 pt-3 border-t border-[#CBD5E1] dark:border-slate-700 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-4 text-[#090D16] dark:text-[#F8FAFC]">
               <span className="flex items-center gap-1.5">
                 <Lightbulb
                   className={`w-4 h-4 ${
                     Boolean(r.led_status ?? r.led_state) && String(r.led_status ?? "").toUpperCase() !== "OFF"
-                      ? "text-amber-400"
-                      : "text-slate-400"
+                      ? "text-amber-500 dark:text-amber-300"
+                      : "text-[#334155] dark:text-[#94A3B8]"
                   }`}
                 />
                 LED:{" "}
@@ -477,24 +475,24 @@ export function NodeCard({
               </span>
               <span className="flex items-center gap-1.5">
                 <Volume2
-                  className={`w-4 h-4 ${Boolean(r.buzzer_active ?? r.buzzer_state) ? "text-rose-500" : "text-slate-400"}`}
+                  className={`w-4 h-4 ${Boolean(r.buzzer_active ?? r.buzzer_state) ? "text-rose-600 dark:text-rose-400" : "text-[#334155] dark:text-[#94A3B8]"}`}
                 />
                 Buzzer: <strong>{Boolean(r.buzzer_active ?? r.buzzer_state) ? "ACTIVE" : "OFF"}</strong>
               </span>
-              <span className="inline-flex items-center gap-1 text-slate-400 font-mono">
+              <span className="inline-flex items-center gap-1 text-[#334155] dark:text-[#94A3B8] font-mono">
                 <Clock className="w-3.5 h-3.5" />
                 {new Date(packet.timestamp).toLocaleTimeString()}
               </span>
             </div>
-            <div className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+            <div className="font-mono text-[#334155] dark:text-[#CBD5E1] tabular-nums">
               Anomaly Index:{" "}
-              <strong className="text-slate-900 dark:text-slate-100">
+              <strong className="text-[#090D16] dark:text-white">
                 {packet.anomaly_score !== null ? `${packet.anomaly_score.toFixed(1)} / 100` : "N/A"}
               </strong>
             </div>
           </div>
           {packet.explainability.precursor_dynamics?.precursor_active && (
-            <div className="mt-2 px-3 py-1.5 rounded-lg bg-violet-500/10 border border-violet-500/30 text-[11px] font-mono text-violet-300">
+            <div className="mt-2 px-3 py-1.5 rounded-lg bg-violet-50 text-violet-950 border border-violet-500 dark:bg-[#4C1D95]/75 dark:text-[#C4B5FD] dark:border-violet-400 text-[11px] font-mono">
               <strong>Early Precursor:</strong> {packet.explainability.precursor_dynamics.summary}
             </div>
           )}

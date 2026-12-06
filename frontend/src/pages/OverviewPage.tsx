@@ -206,56 +206,56 @@ export function OverviewPage({
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
           <div className="royal-card-interactive royal-glass-sweep p-4">
-            <div className="text-xs font-semibold text-slate-500">Registered Sites</div>
-            <div className={`${focusMode ? "text-3xl" : "text-2xl"} font-bold font-mono tabular-nums mt-1`}>
+            <div className="text-xs font-semibold text-[#334155] dark:text-[#E2E8F0]">Registered Sites</div>
+            <div className={`${focusMode ? "text-3xl" : "text-2xl"} font-bold font-mono tabular-nums mt-1 text-[#090D16] dark:text-white`}>
               {kpis.total_sites}
             </div>
-            <div className="text-[11px] font-normal text-slate-500 mt-0.5">Organization Scope</div>
+            <div className="text-[11px] font-normal text-[#334155] dark:text-[#CBD5E1] mt-0.5">Organization Scope</div>
           </div>
           <div className="royal-card-interactive p-4">
-            <div className="text-xs font-semibold text-slate-500">Provisioned Fleet</div>
-            <div className={`${focusMode ? "text-3xl" : "text-2xl"} font-bold font-mono tabular-nums mt-1`}>
+            <div className="text-xs font-semibold text-[#334155] dark:text-[#E2E8F0]">Provisioned Fleet</div>
+            <div className={`${focusMode ? "text-3xl" : "text-2xl"} font-bold font-mono tabular-nums mt-1 text-[#090D16] dark:text-white`}>
               {kpis.reporting_nodes} / {kpis.total_nodes}
             </div>
-            <div className="text-[11px] font-normal text-slate-500 mt-0.5">Active Reporting Nodes</div>
+            <div className="text-[11px] font-normal text-[#334155] dark:text-[#CBD5E1] mt-0.5">Active Reporting Nodes</div>
           </div>
           <div className="royal-card-interactive p-4">
-            <div className="text-xs font-semibold text-slate-500">Peak Anomaly Index</div>
+            <div className="text-xs font-semibold text-[#334155] dark:text-[#E2E8F0]">Peak Anomaly Index</div>
             <div
               className={`${focusMode ? "text-3xl" : "text-2xl"} font-bold font-mono tabular-nums mt-1 ${
                 kpis.peak_anomaly_score >= 80
-                  ? "text-rose-500"
+                  ? "text-rose-700 dark:text-[#FECDD3]"
                   : kpis.peak_anomaly_score >= 60
-                  ? "text-amber-500"
-                  : "text-emerald-500"
+                  ? "text-amber-800 dark:text-[#FEF08A]"
+                  : "text-emerald-800 dark:text-[#6EE7B7]"
               }`}
             >
               {kpis.peak_anomaly_score.toFixed(1)}
             </div>
-            <div className="text-[11px] font-normal text-slate-500 mt-0.5">Scale 0–100 (Ensemble)</div>
+            <div className="text-[11px] font-normal text-[#334155] dark:text-[#CBD5E1] mt-0.5">Scale 0–100 (Ensemble)</div>
           </div>
           <div className="royal-card-interactive p-4">
-            <div className="text-xs font-semibold text-slate-500">Open Alerts</div>
-            <div className={`${focusMode ? "text-3xl" : "text-2xl"} font-bold font-mono tabular-nums mt-1 text-rose-500`}>
+            <div className="text-xs font-semibold text-[#334155] dark:text-[#E2E8F0]">Open Alerts</div>
+            <div className={`${focusMode ? "text-3xl" : "text-2xl"} font-bold font-mono tabular-nums mt-1 text-rose-700 dark:text-[#FECDD3]`}>
               {kpis.open_alerts}
             </div>
-            <div className="text-[11px] font-normal text-slate-500 mt-0.5">Unacknowledged Warnings</div>
+            <div className="text-[11px] font-normal text-[#334155] dark:text-[#CBD5E1] mt-0.5">Unacknowledged Warnings</div>
           </div>
           <div className="royal-card-interactive p-4">
-            <div className="text-xs font-semibold text-slate-500">Live Hardware Packets</div>
-            <div className={`${focusMode ? "text-3xl" : "text-2xl"} font-bold font-mono tabular-nums mt-1`}>
+            <div className="text-xs font-semibold text-[#334155] dark:text-[#E2E8F0]">Live Hardware Packets</div>
+            <div className={`${focusMode ? "text-3xl" : "text-2xl"} font-bold font-mono tabular-nums mt-1 text-[#090D16] dark:text-white`}>
               {kpis.live_packets}
             </div>
-            <div className="text-[11px] font-normal text-slate-500 mt-0.5 tabular-nums">
+            <div className="text-[11px] font-normal text-[#334155] dark:text-[#CBD5E1] mt-0.5 tabular-nums">
               {kpis.live_packets > 0 ? "Verified ESP32 / RPi 5 Stream" : "Awaiting Hardware Upload"}
             </div>
           </div>
           <div className="royal-card-interactive p-4">
-            <div className="text-xs font-semibold text-slate-500">Active AI Model</div>
-            <div className={`${focusMode ? "text-3xl" : "text-2xl"} font-bold font-mono tabular-nums mt-1 text-amber-500 dark:text-amber-400`}>
+            <div className="text-xs font-semibold text-[#334155] dark:text-[#E2E8F0]">Active AI Model</div>
+            <div className={`${focusMode ? "text-3xl" : "text-2xl"} font-bold font-mono tabular-nums mt-1 text-amber-800 dark:text-[#FBBF24]`}>
               {Math.max(node1?.explainability.confidence ?? 0, node2?.explainability.confidence ?? 0).toFixed(1)}%
             </div>
-            <div className="text-[11px] font-normal text-slate-500 mt-0.5 truncate">
+            <div className="text-[11px] font-normal text-[#334155] dark:text-[#CBD5E1] mt-0.5 truncate">
               Hybrid RF v3.0 Confidence
             </div>
           </div>
@@ -268,8 +268,8 @@ export function OverviewPage({
           <span
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold border ${
               hasLivePackets
-                ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/35"
-                : "bg-amber-500/15 text-amber-500 dark:text-amber-300 border-amber-500/35"
+                ? "bg-emerald-50 text-emerald-950 border-emerald-600 dark:bg-[#064E3B]/90 dark:text-[#A7F3D0] dark:border-[#10B981]"
+                : "bg-amber-50 text-amber-950 border-amber-600 dark:bg-[#78350F]/90 dark:text-[#FEF08A] dark:border-[#F59E0B]"
             }`}
           >
             {hasLivePackets ? (
@@ -281,40 +281,40 @@ export function OverviewPage({
               ? "LIVE HARDWARE STREAM ACTIVE"
               : "OFFLINE — WAITING FOR HARDWARE TELEMETRY"}
           </span>
-          <span className="inline-flex items-center gap-1.5 font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-            <Clock className="w-3.5 h-3.5 text-amber-400" />
+          <span className="inline-flex items-center gap-1.5 font-mono text-[#334155] dark:text-[#CBD5E1] tabular-nums">
+            <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
             Last Packet:{" "}
-            <strong className="text-slate-800 dark:text-slate-200">
+            <strong className="text-[#090D16] dark:text-white">
               {latestTimestampMs > 0 ? new Date(latestTimestampMs).toLocaleTimeString() : "None yet"}
             </strong>
           </span>
-          <span className="inline-flex items-center gap-1.5 font-mono text-slate-500 dark:text-slate-400">
-            <Wifi className={`w-3.5 h-3.5 ${gatewayOnline ? "text-emerald-400" : "text-slate-400"}`} />
+          <span className="inline-flex items-center gap-1.5 font-mono text-[#334155] dark:text-[#CBD5E1]">
+            <Wifi className={`w-3.5 h-3.5 ${gatewayOnline ? "text-emerald-600 dark:text-[#6EE7B7]" : "text-[#334155] dark:text-[#94A3B8]"}`} />
             Gateway Heartbeat:{" "}
-            <strong className={gatewayOnline ? "text-emerald-400" : "text-amber-400"}>
+            <strong className={gatewayOnline ? "text-emerald-800 dark:text-[#6EE7B7]" : "text-amber-900 dark:text-[#FEF08A]"}>
               {gatewayOnline ? "ONLINE" : "NO HEARTBEAT"}
             </strong>
           </span>
-          <span className="inline-flex items-center gap-1.5 font-mono text-slate-500 dark:text-slate-400">
-            <Radio className="w-3.5 h-3.5 text-violet-400" />
-            RF / Link: <strong className="text-violet-300">{loraSignalText}</strong>
+          <span className="inline-flex items-center gap-1.5 font-mono text-[#334155] dark:text-[#CBD5E1]">
+            <Radio className="w-3.5 h-3.5 text-violet-700 dark:text-[#C4B5FD]" />
+            RF / Link: <strong className="text-violet-900 dark:text-[#C4B5FD]">{loraSignalText}</strong>
           </span>
         </div>
       </div>
 
       {!hasLivePackets && (
-        <div className="royal-card p-4 border-amber-500/35 bg-amber-500/5 space-y-2 text-xs">
-          <div className="font-bold text-amber-400 flex items-center gap-2">
+        <div className="royal-card p-4 border-amber-600 dark:border-[#F59E0B] bg-amber-50 dark:bg-[#78350F]/35 space-y-2 text-xs">
+          <div className="font-bold text-amber-950 dark:text-[#FEF08A] flex items-center gap-2">
             <Radio className="w-4 h-4" />
             Waiting for Raspberry Pi 5 Gateway / ESP32 Node 1 &amp; Node 2 telemetry on POST /api/v1/telemetry/ingest
           </div>
-          <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+          <p className="text-[#1E293B] dark:text-[#E2E8F0] leading-relaxed">
             This console runs strictly on live hardware telemetry with zero simulated packets. Open{" "}
-            <strong>Hardware &amp; Nodes</strong> to generate a real <code className="font-mono text-amber-300">X-Device-Key</code>,
-            flash <code className="font-mono">firmware/node1_esp32/node1_esp32.ino</code> &amp;{" "}
-            <code className="font-mono">node2_esp32.ino</code>, and start{" "}
-            <code className="font-mono">gateway/rpi5_serial_bridge.py</code> or{" "}
-            <code className="font-mono">RASPBERRY_PI_GATEWAY/gateway_service.py</code>.
+            <strong className="text-[#090D16] dark:text-white">Hardware &amp; Nodes</strong> to generate a real <code className="font-mono font-semibold text-amber-900 dark:text-[#FDE68A]">X-Device-Key</code>,
+            flash <code className="font-mono font-semibold text-[#090D16] dark:text-white">firmware/node1_esp32/node1_esp32.ino</code> &amp;{" "}
+            <code className="font-mono font-semibold text-[#090D16] dark:text-white">node2_esp32.ino</code>, and start{" "}
+            <code className="font-mono font-semibold text-[#090D16] dark:text-white">gateway/rpi5_serial_bridge.py</code> or{" "}
+            <code className="font-mono font-semibold text-[#090D16] dark:text-white">RASPBERRY_PI_GATEWAY/gateway_service.py</code>.
           </p>
         </div>
       )}
@@ -372,8 +372,8 @@ export function OverviewPage({
           <span
             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
               wearablePackets.length > 0
-                ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                : "bg-slate-500/15 text-slate-400 border-slate-500/30"
+                ? "bg-emerald-50 text-emerald-950 border-emerald-600 dark:bg-[#064E3B]/90 dark:text-[#A7F3D0] dark:border-[#10B981]"
+                : "bg-slate-100 text-slate-900 border-slate-400 dark:bg-[#162033] dark:text-[#E2E8F0] dark:border-slate-500"
             }`}
           >
             {wearablePackets.length > 0
@@ -396,32 +396,32 @@ export function OverviewPage({
         {/* Digital Tag-Board Underground Headcount & Muster Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
           <div className="px-3 py-2 rounded-lg royal-surface-elevated">
-            <div className="text-[11px] text-slate-400">Active Underground</div>
-            <div className="font-mono font-bold text-base tabular-nums text-emerald-400">
+            <div className="text-[11px] font-semibold text-[#334155] dark:text-[#CBD5E1]">Active Underground</div>
+            <div className="font-mono font-bold text-base tabular-nums text-emerald-800 dark:text-[#6EE7B7]">
               {musterBoard?.active_underground_count ?? wearablePackets.length}
             </div>
           </div>
           <div className="px-3 py-2 rounded-lg royal-surface-elevated">
-            <div className="text-[11px] text-slate-400">Surface Mustered</div>
-            <div className="font-mono font-bold text-base tabular-nums text-sky-400">
+            <div className="text-[11px] font-semibold text-[#334155] dark:text-[#CBD5E1]">Surface Mustered</div>
+            <div className="font-mono font-bold text-base tabular-nums text-sky-800 dark:text-sky-300">
               {musterBoard?.surface_mustered_count ?? 0}
             </div>
           </div>
           <div className="px-3 py-2 rounded-lg royal-surface-elevated">
-            <div className="text-[11px] text-slate-400">Unaccounted Crew</div>
+            <div className="text-[11px] font-semibold text-[#334155] dark:text-[#CBD5E1]">Unaccounted Crew</div>
             <div
               className={`font-mono font-bold text-base tabular-nums ${
-                (musterBoard?.unaccounted_count ?? 0) > 0 ? "text-rose-400 animate-pulse" : "text-slate-200"
+                (musterBoard?.unaccounted_count ?? 0) > 0 ? "text-rose-700 dark:text-[#FECDD3] animate-pulse" : "text-[#090D16] dark:text-white"
               }`}
             >
               {musterBoard?.unaccounted_count ?? 0}
             </div>
           </div>
           <div className="px-3 py-2 rounded-lg royal-surface-elevated flex flex-col justify-between">
-            <div className="text-[11px] text-slate-400">Tag-Board Evac State</div>
+            <div className="text-[11px] font-semibold text-[#334155] dark:text-[#CBD5E1]">Tag-Board Evac State</div>
             <div
               className={`font-mono font-bold text-xs uppercase ${
-                musterBoard?.evacuation_active ? "text-rose-400" : "text-emerald-400"
+                musterBoard?.evacuation_active ? "text-rose-700 dark:text-[#FECDD3]" : "text-emerald-800 dark:text-[#6EE7B7]"
               }`}
             >
               {musterBoard?.evacuation_active ? "EVACUATION MUSTER" : "NORMAL SHIFT"}
@@ -430,11 +430,11 @@ export function OverviewPage({
         </div>
 
         {blackBox?.available && (
-          <div className="p-3 rounded-xl border border-rose-500/35 bg-rose-950/15 space-y-2">
+          <div className="p-3 rounded-xl border border-rose-600 dark:border-[#F43F5E] bg-rose-50 dark:bg-[#881337]/45 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-rose-400" />
-                <span className="font-bold text-rose-300">
+                <ShieldAlert className="w-4 h-4 text-rose-700 dark:text-[#FECDD3]" />
+                <span className="font-bold text-rose-950 dark:text-white">
                   Incident Black-Box Ready ({blackBox.node_id} • {blackBox.sample_count} packets in last{" "}
                   {blackBox.window_minutes}m)
                 </span>
@@ -442,14 +442,14 @@ export function OverviewPage({
               <button
                 type="button"
                 onClick={() => setBlackBoxOpen((o) => !o)}
-                className="royal-btn px-2.5 py-1 rounded-lg border border-rose-500/40 bg-rose-500/15 text-rose-200 font-semibold text-[11px]"
+                className="royal-btn px-2.5 py-1 rounded-lg border border-rose-600 dark:border-[#F43F5E] bg-white dark:bg-[#881337] text-rose-950 dark:text-white font-semibold text-[11px]"
               >
                 {blackBoxOpen ? "Hide Black-Box Timeline" : "Inspect 10m Pre-Incident Black-Box"}
               </button>
             </div>
             {blackBoxOpen && (
-              <div className="space-y-2 pt-2 border-t border-rose-500/20 text-[11px]">
-                <div className="text-slate-300">
+              <div className="space-y-2 pt-2 border-t border-rose-300 dark:border-rose-500/40 text-[11px]">
+                <div className="text-[#090D16] dark:text-white">
                   <strong>Event:</strong> {blackBox.title} •{" "}
                   <strong>Zone:</strong> {blackBox.localized_zone ?? "N/A"} •{" "}
                   <strong>Peak Score:</strong>{" "}
@@ -459,21 +459,21 @@ export function OverviewPage({
                   {blackBox.timeline.slice(-10).map((pt) => (
                     <div
                       key={pt.id}
-                      className="flex flex-wrap items-center justify-between gap-2 px-2 py-1 rounded bg-slate-950/50 border border-slate-800/80"
+                      className="flex flex-wrap items-center justify-between gap-2 px-2 py-1 rounded bg-white dark:bg-[#0F172A] border border-[#CBD5E1] dark:border-slate-700"
                     >
-                      <span className="text-slate-400">{new Date(pt.timestamp).toLocaleTimeString()}</span>
+                      <span className="text-[#334155] dark:text-[#CBD5E1]">{new Date(pt.timestamp).toLocaleTimeString()}</span>
                       <span
                         className={
                           pt.risk_level === "CRITICAL"
-                            ? "text-rose-400 font-bold"
+                            ? "text-rose-800 dark:text-[#FECDD3] font-bold"
                             : pt.risk_level === "WARNING"
-                              ? "text-amber-400 font-bold"
-                              : "text-emerald-400"
+                              ? "text-amber-800 dark:text-[#FEF08A] font-bold"
+                              : "text-emerald-800 dark:text-[#6EE7B7] font-bold"
                         }
                       >
                         {pt.risk_level} ({pt.anomaly_score ?? "--"})
                       </span>
-                      <span className="text-slate-300 truncate max-w-md">
+                      <span className="text-[#090D16] dark:text-[#E2E8F0] truncate max-w-md">
                         {pt.top_contributors?.[0]?.summary ?? pt.localized_zone ?? "Telemetry sample"}
                       </span>
                     </div>
@@ -485,11 +485,11 @@ export function OverviewPage({
         )}
 
         {wearablePackets.length === 0 ? (
-          <div className="p-4 rounded-xl border border-dashed border-slate-700/70 bg-slate-950/30 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
+          <div className="p-4 rounded-xl border border-dashed border-[#94A3B8] dark:border-slate-500 royal-surface-elevated text-xs text-[#1E293B] dark:text-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
             <span>
-              <strong>WAITING FOR HARDWARE / WEARABLE TELEMETRY</strong> — Connect Smart Helmet ESP32-S3
+              <strong className="text-[#090D16] dark:text-white">WAITING FOR HARDWARE / WEARABLE TELEMETRY</strong> — Connect Smart Helmet ESP32-S3
               (MAX30102 HR/SpO2, MLX90614 Temp, MPU6050 Fall, GPIO0 SOS, Wired I2C / BLE Vest) to{" "}
-              <code className="font-mono text-amber-300">POST /api/v1/telemetry/ingest</code>.
+              <code className="font-mono font-semibold text-amber-900 dark:text-[#FEF08A]">POST /api/v1/telemetry/ingest</code>.
             </span>
             {canOperate && nodes[0] && (
               <HoldConfirmButton
@@ -498,8 +498,8 @@ export function OverviewPage({
                 onConfirm={() => handleDispatchHri(nodes[0].node_id, "EVACUATE_BUZZER")}
                 label="Hold 1.5s: Test Sector Evac Buzzer"
                 holdLabel="Hold to confirm..."
-                icon={<Siren className="w-3.5 h-3.5 text-amber-400" />}
-                className="px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-300 font-semibold text-xs"
+                icon={<Siren className="w-3.5 h-3.5" />}
+                className="px-3 py-1.5 rounded-lg border border-amber-600 dark:border-[#F59E0B] bg-[#FBBF24] text-[#090D16] font-bold text-xs"
               />
             )}
           </div>
@@ -605,52 +605,52 @@ export function OverviewPage({
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 text-xs">
-                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
-                      <div className="text-slate-400 text-[11px]">Heart Rate</div>
-                      <div className="font-mono font-bold text-base tabular-nums">
+                    <div className="p-2.5 rounded-lg royal-surface-elevated">
+                      <div className="text-[#334155] dark:text-[#CBD5E1] text-[11px]">Heart Rate</div>
+                      <div className="font-mono font-bold text-base tabular-nums text-[#090D16] dark:text-white">
                         {hr !== null ? `${hr.toFixed(0)} BPM` : "--"}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
-                      <div className="text-slate-400 text-[11px]">SpO2 (MAX30102)</div>
-                      <div className="font-mono font-bold text-base tabular-nums">
+                    <div className="p-2.5 rounded-lg royal-surface-elevated">
+                      <div className="text-[#334155] dark:text-[#CBD5E1] text-[11px]">SpO2 (MAX30102)</div>
+                      <div className="font-mono font-bold text-base tabular-nums text-[#090D16] dark:text-white">
                         {spo2 !== null ? `${spo2.toFixed(1)}%` : "--"}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
-                      <div className="text-slate-400 text-[11px]">Body Temp</div>
-                      <div className="font-mono font-bold text-base tabular-nums">
+                    <div className="p-2.5 rounded-lg royal-surface-elevated">
+                      <div className="text-[#334155] dark:text-[#CBD5E1] text-[11px]">Body Temp</div>
+                      <div className="font-mono font-bold text-base tabular-nums text-[#090D16] dark:text-white">
                         {btemp !== null ? `${btemp.toFixed(1)}°C` : "--"}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
-                      <div className="text-slate-400 text-[11px]">Helmet CH4 / CO / H2S</div>
-                      <div className="font-mono font-bold text-xs tabular-nums mt-0.5">
+                    <div className="p-2.5 rounded-lg royal-surface-elevated">
+                      <div className="text-[#334155] dark:text-[#CBD5E1] text-[11px]">Helmet CH4 / CO / H2S</div>
+                      <div className="font-mono font-bold text-xs tabular-nums mt-0.5 text-[#090D16] dark:text-white">
                         {r.ch4_ppm ?? "--"} / {r.co_ppm ?? "--"} / {r.h2s_ppm ?? "--"} ppm
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
-                      <div className="text-slate-400 text-[11px]">15m STEL / 8h TWA</div>
-                      <div className="font-mono font-bold text-xs tabular-nums mt-0.5 text-amber-300">
+                    <div className="p-2.5 rounded-lg royal-surface-elevated">
+                      <div className="text-[#334155] dark:text-[#CBD5E1] text-[11px]">15m STEL / 8h TWA</div>
+                      <div className="font-mono font-bold text-xs tabular-nums mt-0.5 text-amber-800 dark:text-[#FEF08A]">
                         {(wp.explainability.exposure_and_fatigue?.stel_15m_pct ?? hri?.stel_15m_pct ?? 0).toFixed(1)}% /{" "}
                         {(wp.explainability.exposure_and_fatigue?.twa_8h_pct ?? hri?.twa_8h_pct ?? 0).toFixed(1)}%
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
-                      <div className="text-slate-400 text-[11px]">Heat-Fatigue Index</div>
-                      <div className="font-mono font-bold text-xs tabular-nums mt-0.5 text-violet-300">
+                    <div className="p-2.5 rounded-lg royal-surface-elevated">
+                      <div className="text-[#334155] dark:text-[#CBD5E1] text-[11px]">Heat-Fatigue Index</div>
+                      <div className="font-mono font-bold text-xs tabular-nums mt-0.5 text-violet-900 dark:text-[#C4B5FD]">
                         {(wp.explainability.exposure_and_fatigue?.heat_fatigue_score ?? hri?.heat_fatigue_score ?? 0).toFixed(1)} / 100
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
-                      <div className="text-slate-400 text-[11px]">IMU Fall Guard</div>
-                      <div className={`font-mono font-bold text-xs mt-1 ${isFall ? "text-rose-400" : "text-emerald-400"}`}>
+                    <div className="p-2.5 rounded-lg royal-surface-elevated">
+                      <div className="text-[#334155] dark:text-[#CBD5E1] text-[11px]">IMU Fall Guard</div>
+                      <div className={`font-mono font-bold text-xs mt-1 ${isFall ? "text-rose-700 dark:text-[#FECDD3]" : "text-emerald-800 dark:text-[#6EE7B7]"}`}>
                         {isFall ? "FALL ALERT" : "UPRIGHT"}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
-                      <div className="text-slate-400 text-[11px]">Emergency SOS</div>
-                      <div className={`font-mono font-bold text-xs mt-1 ${isSos ? "text-rose-400" : "text-emerald-400"}`}>
+                    <div className="p-2.5 rounded-lg royal-surface-elevated">
+                      <div className="text-[#334155] dark:text-[#CBD5E1] text-[11px]">Emergency SOS</div>
+                      <div className={`font-mono font-bold text-xs mt-1 ${isSos ? "text-rose-700 dark:text-[#FECDD3]" : "text-emerald-800 dark:text-[#6EE7B7]"}`}>
                         {isSos ? "SOS ACTIVE" : "CLEAR"}
                       </div>
                     </div>
@@ -667,8 +667,8 @@ export function OverviewPage({
                   )}
 
                   {canOperate && (
-                    <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] text-slate-400 font-semibold mr-1">
+                    <div className="pt-2 border-t border-[#CBD5E1] dark:border-slate-700 flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] text-[#334155] dark:text-[#E2E8F0] font-semibold mr-1">
                         Poka-Yoke HRI Downlink (Hold 1.5s):
                       </span>
                       <HoldConfirmButton
@@ -720,16 +720,16 @@ export function OverviewPage({
       <div className="royal-card p-5 space-y-3 stagger-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Gauge className="w-4 h-4 text-amber-400" />
-            <h3 className="text-sm font-bold">
+            <Gauge className="w-4 h-4 text-amber-600 dark:text-[#FBBF24]" />
+            <h3 className="text-sm font-bold text-[#090D16] dark:text-white">
               Surface Barometric Pressure, Air Quality &amp; USGS Regional Seismic Context
             </h3>
           </div>
           <span
             className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
               envSummary?.live
-                ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                : "bg-slate-500/15 text-slate-400 border-slate-500/30"
+                ? "bg-emerald-50 text-emerald-950 border-emerald-600 dark:bg-[#064E3B]/90 dark:text-[#A7F3D0] dark:border-[#10B981]"
+                : "bg-slate-100 text-slate-900 border-slate-400 dark:bg-[#162033] dark:text-[#E2E8F0] dark:border-slate-500"
             }`}
           >
             {envSummary?.live ? "LIVE OPEN-METEO + USGS" : "OFFLINE BASELINE"}
@@ -737,55 +737,55 @@ export function OverviewPage({
         </div>
 
         {!envSummary ? (
-          <div className="text-xs text-slate-400">Loading regional barometric &amp; seismic context...</div>
+          <div className="text-xs text-[#334155] dark:text-[#CBD5E1]">Loading regional barometric &amp; seismic context...</div>
         ) : (
           <div className="space-y-2.5">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div className="p-3 rounded-lg royal-surface-elevated">
-                <div className="text-slate-400 text-[11px]">Surface Pressure</div>
-                <div className="font-mono font-bold text-base tabular-nums">
+                <div className="text-[#334155] dark:text-[#CBD5E1] text-[11px]">Surface Pressure</div>
+                <div className="font-mono font-bold text-base tabular-nums text-[#090D16] dark:text-white">
                   {envSummary.surface_conditions.surface_pressure_hpa.toFixed(1)} hPa
                 </div>
-                <div className="text-[11px] font-semibold text-amber-400 mt-0.5">
+                <div className="text-[11px] font-semibold text-amber-800 dark:text-[#FEF08A] mt-0.5">
                   CH4 Outgas Risk: {envSummary.surface_conditions.methane_outgassing_risk}
                 </div>
               </div>
               <div className="p-3 rounded-lg royal-surface-elevated">
-                <div className="text-slate-400 text-[11px] flex items-center gap-1">
+                <div className="text-[#334155] dark:text-[#CBD5E1] text-[11px] flex items-center gap-1">
                   <CloudRain className="w-3 h-3" /> Surface Rain / Seepage
                 </div>
-                <div className="font-mono font-bold text-base tabular-nums">
+                <div className="font-mono font-bold text-base tabular-nums text-[#090D16] dark:text-white">
                   {envSummary.surface_conditions.rainfall_mm.toFixed(1)} mm
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
+                <div className="text-[11px] text-[#334155] dark:text-[#CBD5E1] mt-0.5">
                   Seepage Risk: {envSummary.surface_conditions.rainfall_seepage_risk}
                 </div>
               </div>
               <div className="p-3 rounded-lg royal-surface-elevated">
-                <div className="text-slate-400 text-[11px]">Surface CO / PM2.5</div>
-                <div className="font-mono font-bold text-sm tabular-nums mt-0.5">
+                <div className="text-[#334155] dark:text-[#CBD5E1] text-[11px]">Surface CO / PM2.5</div>
+                <div className="font-mono font-bold text-sm tabular-nums mt-0.5 text-[#090D16] dark:text-white">
                   {envSummary.surface_conditions.air_quality.co_ug_m3 ?? "--"} /{" "}
                   {envSummary.surface_conditions.air_quality.pm2_5_ug_m3 ?? "--"} µg/m³
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
+                <div className="text-[11px] text-[#334155] dark:text-[#CBD5E1] mt-0.5">
                   PM10: {envSummary.surface_conditions.air_quality.pm10_ug_m3 ?? "--"} µg/m³
                 </div>
               </div>
               <div className="p-3 rounded-lg royal-surface-elevated">
-                <div className="text-slate-400 text-[11px] flex items-center gap-1">
-                  <Activity className="w-3 h-3 text-violet-400" /> USGS Tremors (300 km / 7d)
+                <div className="text-[#334155] dark:text-[#CBD5E1] text-[11px] flex items-center gap-1">
+                  <Activity className="w-3 h-3 text-violet-700 dark:text-[#C4B5FD]" /> USGS Tremors (300 km / 7d)
                 </div>
-                <div className="font-mono font-bold text-sm tabular-nums mt-0.5">
+                <div className="font-mono font-bold text-sm tabular-nums mt-0.5 text-[#090D16] dark:text-white">
                   {envSummary.regional_seismic.nearest_event
                     ? `M${envSummary.regional_seismic.nearest_event.magnitude ?? "?"} @ ${envSummary.regional_seismic.nearest_event.distance_km} km`
                     : `${envSummary.regional_seismic.event_count} Events`}
                 </div>
-                <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                <div className="text-[11px] text-[#334155] dark:text-[#CBD5E1] truncate mt-0.5">
                   {envSummary.regional_seismic.nearest_event?.place ?? "No nearby tremors"}
                 </div>
               </div>
             </div>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-[#334155] dark:text-[#CBD5E1]">
               {envSummary.surface_conditions.advisory} • {envSummary.regional_seismic.tectonic_advisory}
             </p>
           </div>
@@ -819,20 +819,20 @@ export function OverviewPage({
                   Diagnostics, Calibration, Actuation & Raw Telemetry JSON
                 </span>
                 <ChevronDown
-                  className={`w-4 h-4 text-slate-400 transition-transform duration-300 ${
+                  className={`w-4 h-4 text-[#334155] dark:text-[#CBD5E1] transition-transform duration-300 ${
                     diagnosticsOpen ? "rotate-180" : ""
                   }`}
                 />
               </button>
 
               {diagnosticsOpen && (
-                <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-4 animate-panel-enter">
+                <div className="p-4 border-t border-[#CBD5E1] dark:border-slate-700 space-y-4 animate-panel-enter">
                   <DeviceManagementPanel />
                   <div className="p-3 rounded-lg royal-surface-elevated">
-                    <h4 className="text-xs font-semibold mb-2 text-slate-500">
+                    <h4 className="text-xs font-semibold mb-2 text-[#1E293B] dark:text-[#E2E8F0]">
                       Raw Node JSON Snapshot (Unaltered Sensor Payloads)
                     </h4>
-                    <pre className="text-[11px] font-mono overflow-x-auto max-h-56 text-slate-700 dark:text-slate-300">
+                    <pre className="text-[11px] font-mono overflow-x-auto max-h-56 text-[#090D16] dark:text-[#F8FAFC]">
                       {JSON.stringify({ node_1: node1?.readings ?? null, node_2: node2?.readings ?? null }, null, 2)}
                     </pre>
                   </div>

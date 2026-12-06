@@ -78,7 +78,7 @@ export function KnowledgeHubPage({
       <div className="royal-card p-5 space-y-5">
         <div>
           <h3 className="text-base font-bold">End-to-End Signal &amp; AI Pipeline Architecture</h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-[#334155] dark:text-[#E2E8F0]">
             Distributed underground ESP32 nodes communicate over 433 MHz LoRa SX1262 / RA-02 TDMA slots
             to the Raspberry Pi 5 edge gateway and Surface Monitoring Console.
           </p>
@@ -140,7 +140,7 @@ export function KnowledgeHubPage({
                   {item.phase}
                 </div>
                 <div className="font-bold text-slate-900 dark:text-slate-100">{item.title}</div>
-                <p className="text-slate-600 dark:text-slate-400">{item.desc}</p>
+                <p className="text-[#334155] dark:text-[#CBD5E1]">{item.desc}</p>
               </div>
             ))}
           </div>
@@ -151,7 +151,7 @@ export function KnowledgeHubPage({
           <BookOpen className="w-5 h-5 text-indigo-500" />
           <div>
             <h2 className="text-base font-bold">CORE CUTTERS Knowledge Hub & Reference Centre</h2>
-            <p className="text-xs text-slate-500">{disclaimer}</p>
+            <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">{disclaimer}</p>
           </div>
         </div>
 
@@ -160,7 +160,7 @@ export function KnowledgeHubPage({
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
             placeholder="Search Wikipedia engineering topic (e.g. Methane, ESP32, Piezoelectricity)..."
-            className="flex-1 min-w-[240px] px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+            className="flex-1 min-w-[240px] px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] text-xs"
           />
           <button
             type="submit"
@@ -173,10 +173,10 @@ export function KnowledgeHubPage({
         </form>
 
         {wikiRes && (
-          <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 space-y-2 text-xs">
+          <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1E293B]/60 space-y-2 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-bold text-sm">{wikiRes.title}</span>
-              <span className="text-slate-500">
+              <span className="text-[#334155] dark:text-[#CBD5E1]">
                 {wikiRes.source} • {new Date(wikiRes.retrieved_at).toLocaleString()}
               </span>
             </div>
@@ -203,7 +203,7 @@ export function KnowledgeHubPage({
           <MessageSquare className="w-5 h-5 text-emerald-500" />
           <div>
             <h3 className="text-sm font-bold">CMR 2017 / DGMS Safety Copilot (Local RAG)</h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">
               Query statutory coal mine regulations, gas TLVs, strata control rules & live telemetry status
             </p>
           </div>
@@ -212,7 +212,7 @@ export function KnowledgeHubPage({
           <input
             value={sopQuery}
             onChange={(e) => setSopQuery(e.target.value)}
-            className="flex-1 min-w-[240px] px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+            className="flex-1 min-w-[240px] px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] text-xs"
           />
           <button
             type="submit"
@@ -223,10 +223,10 @@ export function KnowledgeHubPage({
           </button>
         </form>
         {sopReply && (
-          <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 space-y-2 text-xs">
+          <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1E293B]/60 space-y-2 text-xs">
             <p className="text-slate-700 dark:text-slate-200 leading-relaxed">{sopReply.answer}</p>
             {sopReply.citations.map((c) => (
-              <div key={c.id} className="text-[11px] text-slate-500">
+              <div key={c.id} className="text-[11px] text-[#334155] dark:text-[#CBD5E1]">
                 <strong className="text-indigo-500">{c.id}</strong> ({c.source}): {c.content}
               </div>
             ))}
@@ -263,7 +263,7 @@ export function KnowledgeHubPage({
             >
               <div>
                 <div className="font-semibold">{l.title}</div>
-                <div className="text-slate-500">{l.source}</div>
+                <div className="text-[#334155] dark:text-[#CBD5E1]">{l.source}</div>
               </div>
               <ExternalLink className="w-4 h-4 text-indigo-500 shrink-0" />
             </a>

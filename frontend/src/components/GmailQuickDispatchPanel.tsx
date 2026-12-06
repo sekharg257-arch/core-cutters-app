@@ -183,7 +183,7 @@ export function GmailQuickDispatchPanel() {
               placeholder="Filter messages (ACK, STATUS, HAZARD)..."
               value={inboxQuery}
               onChange={(e) => setInboxQuery(e.target.value)}
-              className="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#070B19]"
+              className="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
             />
             <button
               type="button"
@@ -199,7 +199,7 @@ export function GmailQuickDispatchPanel() {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleSyncCommands()}
-                className="royal-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gradient-to-r from-violet-600 to-amber-500 text-white font-semibold"
+                className="royal-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FBBF24] hover:bg-[#F59E0B] text-[#090D16] font-bold"
               >
                 <Zap className="w-3.5 h-3.5" />
                 Sync Commands
@@ -244,7 +244,7 @@ export function GmailQuickDispatchPanel() {
                     ))}
                   </div>
                 </div>
-                <div className="text-[11px] text-slate-500 font-mono">{m.sender}</div>
+                <div className="text-[11px] text-[#334155] dark:text-[#CBD5E1] font-mono">{m.sender}</div>
                 <p className="text-slate-600 dark:text-slate-300">{m.snippet}</p>
               </div>
             ))}
@@ -265,26 +265,26 @@ export function GmailQuickDispatchPanel() {
                 placeholder="Recipient Gmail (e.g. mine.director@gmail.com)"
                 value={sendTo}
                 onChange={(e) => setSendTo(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#070B19]"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
               />
               <input
                 required
                 placeholder="Subject"
                 value={sendSubj}
                 onChange={(e) => setSendSubj(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#070B19]"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
               />
               <textarea
                 required
                 rows={2}
                 value={sendBody}
                 onChange={(e) => setSendBody(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#070B19]"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
               />
               <button
                 type="submit"
                 disabled={busy}
-                className="royal-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-amber-500 text-white font-semibold"
+                className="royal-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#FBBF24] hover:bg-[#F59E0B] text-[#090D16] font-bold"
               >
                 <Send className="w-3.5 h-3.5" />
                 Send Gmail Report
@@ -299,19 +299,19 @@ export function GmailQuickDispatchPanel() {
                   <Zap className="w-4 h-4 text-rose-500" />
                   <h3 className="text-base font-bold">One-Click &quot;Squirt&quot; Multi-Channel Blast</h3>
                 </div>
-                <span className="font-mono text-[10px] text-slate-400">Gmail + Telegram + Webhook</span>
+                <span className="font-mono text-[10px] text-[#334155] dark:text-[#CBD5E1]">Gmail + Telegram + Webhook</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input
                   value={squirtTitle}
                   onChange={(e) => setSquirtTitle(e.target.value)}
                   placeholder="Alert Title"
-                  className="sm:col-span-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#070B19]"
+                  className="sm:col-span-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
                 />
                 <select
                   value={squirtSeverity}
                   onChange={(e) => setSquirtSeverity(e.target.value as "WARNING" | "CRITICAL")}
-                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#070B19]"
+                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
                 >
                   <option value="CRITICAL">CRITICAL</option>
                   <option value="WARNING">WARNING</option>
@@ -321,14 +321,14 @@ export function GmailQuickDispatchPanel() {
                 value={squirtMsg}
                 onChange={(e) => setSquirtMsg(e.target.value)}
                 placeholder="Broadcast message"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#070B19]"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <select
                     value={squirtNode}
                     onChange={(e) => setSquirtNode(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#070B19] font-mono"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] font-mono"
                   >
                     <option value="node_1">node_1</option>
                     <option value="node_2">node_2</option>
@@ -348,7 +348,7 @@ export function GmailQuickDispatchPanel() {
                   <select
                     value={cmdNode}
                     onChange={(e) => setCmdNode(e.target.value)}
-                    className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#070B19] font-mono"
+                    className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] font-mono"
                   >
                     <option value="node_1">node_1</option>
                     <option value="node_2">node_2</option>
@@ -356,7 +356,7 @@ export function GmailQuickDispatchPanel() {
                   <select
                     value={cmdName}
                     onChange={(e) => setCmdName(e.target.value)}
-                    className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#070B19] font-mono"
+                    className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] font-mono"
                   >
                     <option value="PING">PING</option>
                     <option value="BUZZER_TEST">BUZZER_TEST</option>
@@ -390,25 +390,25 @@ export function GmailQuickDispatchPanel() {
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <div className="p-2.5 rounded-lg royal-surface-elevated">
-                <div className="text-slate-500">CPU Cores</div>
+                <div className="text-[#334155] dark:text-[#CBD5E1]">CPU Cores</div>
                 <div className="font-mono font-bold text-sm tabular-nums">{sysTelem.host.cpu_count}</div>
               </div>
               <div className="p-2.5 rounded-lg royal-surface-elevated">
-                <div className="text-slate-500">RAM Used</div>
+                <div className="text-[#334155] dark:text-[#CBD5E1]">RAM Used</div>
                 <div className="font-mono font-bold text-sm tabular-nums">{sysTelem.host.ram_used_pct}%</div>
               </div>
               <div className="p-2.5 rounded-lg royal-surface-elevated">
-                <div className="text-slate-500">Disk Free</div>
+                <div className="text-[#334155] dark:text-[#CBD5E1]">Disk Free</div>
                 <div className="font-mono font-bold text-sm tabular-nums">{sysTelem.host.disk_free_gb} GB</div>
               </div>
               <div className="p-2.5 rounded-lg royal-surface-elevated">
-                <div className="text-slate-500">DB + WAL</div>
+                <div className="text-[#334155] dark:text-[#CBD5E1]">DB + WAL</div>
                 <div className="font-mono font-bold text-sm tabular-nums">
                   {sysTelem.database.db_size_mb} / {sysTelem.database.wal_size_mb} MB
                 </div>
               </div>
             </div>
-            <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+            <div className="font-mono text-[11px] text-[#334155] dark:text-[#CBD5E1] tabular-nums">
               Rows — Telemetry: {sysTelem.database.rows.telemetry} • Alerts: {sysTelem.database.rows.alerts} •
               Audit: {sysTelem.database.rows.audit_logs} • Users: {sysTelem.database.rows.users}
             </div>
@@ -427,7 +427,7 @@ export function GmailQuickDispatchPanel() {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {Object.entries(secAudit.env_checklist).map(([key, st]) => (
                 <div key={key} className="p-2 rounded-lg royal-surface-elevated">
-                  <div className="font-mono text-[10px] text-slate-400 truncate">{key}</div>
+                  <div className="font-mono text-[10px] text-[#334155] dark:text-[#CBD5E1] truncate">{key}</div>
                   <div
                     className={`font-mono text-[11px] font-semibold ${
                       st.configured ? "text-emerald-500" : "text-amber-400"

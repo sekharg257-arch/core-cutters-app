@@ -366,10 +366,14 @@ def load_methane_stream(
 
     ch4_diff_1 = _causal_diff(auxiliary_ch4_max, 1)
     ch4_diff_3 = _causal_diff(auxiliary_ch4_max, 3)
+    ch4_diff_5 = _causal_diff(auxiliary_ch4_max, 5)
     ch4_std_5 = _causal_rolling_std(auxiliary_ch4_max, 5)
     anem_diff_3 = _causal_diff(anem_avg, 3)
     baro_diff_3 = _causal_diff(X_base[:, 5], 3)
     ph_drift = _page_hinkley_drift_signal(auxiliary_ch4_max, delta=0.01, threshold=0.25)
+    ch4_vent_ratio = auxiliary_ch4_max / np.maximum(0.2, np.abs(anem_avg))
+    heading_heat_humidity = np.nan_to_num(X_base[:, 3], nan=20.0) * np.nan_to_num(X_base[:, 4], nan=60.0)
+    cutter_x_ch4 = cutter_current_sum * np.nan_to_num(auxiliary_ch4_max, nan=0.0)
 
     X = np.column_stack([
         X_base,
@@ -378,10 +382,14 @@ def load_methane_stream(
         cutter_current_sum,
         ch4_diff_1,
         ch4_diff_3,
+        ch4_diff_5,
         ch4_std_5,
         anem_diff_3,
         baro_diff_3,
         ph_drift,
+        ch4_vent_ratio,
+        heading_heat_humidity,
+        cutter_x_ch4,
     ])
     feature_names = predictor_cols + [
         "anemometer_avg_ms",
@@ -389,10 +397,14 @@ def load_methane_stream(
         "cutter_current_sum",
         "aux_ch4_delta_1step",
         "aux_ch4_delta_3step",
+        "aux_ch4_delta_5step",
         "aux_ch4_std_5step",
         "anemometer_delta_3step",
         "baro_delta_3step",
         "aux_ch4_page_hinkley",
+        "aux_ch4_to_airflow_ratio",
+        "heading_heat_humidity_prod",
+        "cutter_load_x_ch4",
     ]
     tr, va, te = chronological_split_indices(len(y), train_frac=0.60, val_frac=0.20)
     return {
@@ -470,12 +482,21 @@ def load_panels_xlsx(
         lc_spread = np.nanmax(X_p, axis=1) - np.nanmin(X_p, axis=1)
         lc3_d1 = _causal_diff(lc3_clean, 1)
         lc3_d3 = _causal_diff(lc3_clean, 3)
+        lc4_d3 = _causal_diff(lc4_clean, 3)
+        lc5_d3 = _causal_diff(lc5_clean, 3)
+        lc_load_accel = _causal_diff(lc3_d1, 2)
         lc_std5 = _causal_rolling_std(lc_mean, 5)
         lc_ph = _page_hinkley_drift_signal(lc_mean, delta=5.0, threshold=150.0)
+        # Causal initial-tare normalization using only the opening 20 rows of this panel
+        init_k = min(20, len(lc_mean))
+        init_base = float(np.nanmedian(lc_mean[:init_k])) if np.any(np.isfinite(lc_mean[:init_k])) else 0.0
+        lc_rel_delta = lc_mean - init_base
+        lc_rel_ratio = lc_mean / max(1.0, abs(init_base))
 
         X_feat = np.column_stack([
             lc3_clean, lc4_clean, lc5_clean,
-            lc_mean, lc_spread, lc3_d1, lc3_d3, lc_std5, lc_ph,
+            lc_mean, lc_spread, lc3_d1, lc3_d3, lc4_d3, lc5_d3, lc_load_accel,
+            lc_std5, lc_ph, lc_rel_delta, lc_rel_ratio,
         ])
         panel_records.append({
             "panel": fname.replace(".xlsx", ""),
@@ -527,8 +548,9 @@ def load_panels_xlsx(
     feature_names = [
         "LC3", "LC4", "LC5",
         "lc_mean_load", "lc_intercell_spread",
-        "lc3_delta_1step", "lc3_delta_3step",
+        "lc3_delta_1step", "lc3_delta_3step", "lc4_delta_3step", "lc5_delta_3step", "lc_load_accel",
         "lc_rolling_std_5", "lc_page_hinkley_drift",
+        "lc_panel_tare_delta", "lc_panel_tare_ratio",
     ]
     return {
         "X": np.vstack(X_list),
@@ -588,13 +610,19 @@ def load_data_large_stream(
     temp_d1 = _causal_diff(temp, 1)
     hum_d1 = _causal_diff(hum, 1)
     pres_d1 = _causal_diff(pres, 1)
+    temp_d3 = _causal_diff(temp, 3)
+    hum_d3 = _causal_diff(hum, 3)
+    pres_d3 = _causal_diff(pres, 3)
     temp_std5 = _causal_rolling_std(temp, 5)
+    hum_std5 = _causal_rolling_std(hum, 5)
     pres_std5 = _causal_rolling_std(pres, 5)
     pres_ph = _page_hinkley_drift_signal(np.abs(pres_d1), delta=2.0, threshold=30.0)
+    dew_gap_proxy = (np.nan_to_num(hum, nan=50.0) / 100.0) * (35.0 - np.nan_to_num(temp, nan=20.0))
 
     X = np.column_stack([
         temp, hum, pres, lux,
-        temp_d1, hum_d1, pres_d1, temp_std5, pres_std5, pres_ph,
+        temp_d1, hum_d1, pres_d1, temp_d3, hum_d3, pres_d3,
+        temp_std5, hum_std5, pres_std5, pres_ph, dew_gap_proxy,
     ])
     tr, va, te = chronological_split_indices(len(X), train_frac=0.60, val_frac=0.20)
 
@@ -627,7 +655,9 @@ def load_data_large_stream(
         "feature_names": [
             "temperature_c", "humidity_pct", "pressure_pa", "lux",
             "temp_delta_1", "humidity_delta_1", "pressure_delta_1",
-            "temp_std_5", "pressure_std_5", "pressure_page_hinkley",
+            "temp_delta_3", "humidity_delta_3", "pressure_delta_3",
+            "temp_std_5", "humidity_std_5", "pressure_std_5",
+            "pressure_page_hinkley", "dew_condensation_proxy",
         ],
         "train_idx": np.arange(0, n1, dtype=np.int64),
         "val_idx": np.arange(n1, n1 + n2, dtype=np.int64),
@@ -698,13 +728,21 @@ def load_vibration_windows(
     def _next_window_forecast_xy(X_w: np.ndarray, rms_w: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         prev_rms = np.concatenate([[rms_w[0]], rms_w[:-1]])
         rms_delta = rms_w - prev_rms
+        rms_ratio = rms_w / np.maximum(prev_rms, 1e-6)
+        hf_ratio = X_w[:, 6]
+        prev_hf = np.concatenate([[hf_ratio[0]], hf_ratio[:-1]])
+        hf_delta = hf_ratio - prev_hf
         X_curr = np.column_stack([
             X_w[:-1, 0],  # current rms
+            X_w[:-1, 1],  # current peak
+            X_w[:-1, 2],  # current peak-to-peak
             X_w[:-1, 3],  # current std
             X_w[:-1, 4],  # crest factor
             X_w[:-1, 5],  # zero-crossing rate
             X_w[:-1, 6],  # FFT high-frequency energy ratio
             rms_delta[:-1],
+            rms_ratio[:-1],
+            hf_delta[:-1],
         ])
         y_next = (rms_w[1:] >= rms_thresh).astype(np.int64)
         return X_curr, y_next
@@ -721,8 +759,9 @@ def load_vibration_windows(
         "X": X_all,
         "y": y_all,
         "feature_names": [
-            "window_rms", "window_std", "crest_factor",
-            "zero_crossing_rate", "high_freq_energy_ratio", "rms_delta_prev",
+            "window_rms", "window_peak", "window_p2p", "window_std",
+            "crest_factor", "zero_crossing_rate", "high_freq_energy_ratio",
+            "rms_delta_prev", "rms_growth_ratio", "hf_energy_delta",
         ],
         "train_idx": np.arange(0, n1, dtype=np.int64),
         "val_idx": np.arange(n1, n1 + n2, dtype=np.int64),

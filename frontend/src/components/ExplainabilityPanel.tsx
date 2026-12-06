@@ -116,7 +116,7 @@ export function ExplainabilityPanel({
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[#334155] dark:text-[#E2E8F0]">
               {modelName} • Primary Focus: {primary.node_id.toUpperCase()}
               {exp.calibration_applied ? " • Baseline Calibrated" : ""}
               {exp.noise_filtered_channels && exp.noise_filtered_channels.length > 0
@@ -132,19 +132,19 @@ export function ExplainabilityPanel({
 
       {rfProb !== undefined && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4 text-xs">
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
-            <div className="text-[11px] uppercase text-slate-500">Supervised RF Hazard Prob</div>
+          <div className="p-3 rounded-lg bg-white dark:bg-[#1E293B]/60 border border-slate-200 dark:border-slate-800">
+            <div className="text-[11px] uppercase text-[#334155] dark:text-[#CBD5E1]">Supervised RF Hazard Prob</div>
             <div className="text-base font-bold font-mono mt-0.5">
               {(rfProb * 100).toFixed(1)}%{" "}
               <span className="text-xs font-semibold text-indigo-500">({rfClass})</span>
             </div>
           </div>
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
-            <div className="text-[11px] uppercase text-slate-500">Unsupervised Anomaly Score</div>
+          <div className="p-3 rounded-lg bg-white dark:bg-[#1E293B]/60 border border-slate-200 dark:border-slate-800">
+            <div className="text-[11px] uppercase text-[#334155] dark:text-[#CBD5E1]">Unsupervised Anomaly Score</div>
             <div className="text-base font-bold font-mono mt-0.5">{unsupScore.toFixed(1)} / 100</div>
           </div>
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
-            <div className="text-[11px] uppercase text-slate-500">Fused Hybrid Risk Score</div>
+          <div className="p-3 rounded-lg bg-white dark:bg-[#1E293B]/60 border border-slate-200 dark:border-slate-800">
+            <div className="text-[11px] uppercase text-[#334155] dark:text-[#CBD5E1]">Fused Hybrid Risk Score</div>
             <div className="text-base font-bold font-mono mt-0.5">{fusedScore.toFixed(1)} / 100</div>
           </div>
         </div>
@@ -152,30 +152,30 @@ export function ExplainabilityPanel({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-2.5">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-[#334155] dark:text-[#CBD5E1]">
             Top Contributing Channels
           </h4>
           {exp.top_contributors.length === 0 ? (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">
               No deviant features yet (collecting or nominal baseline).
             </p>
           ) : (
             exp.top_contributors.map((c) => (
               <div
                 key={c.feature}
-                className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 text-xs"
+                className="p-2.5 rounded-lg bg-white dark:bg-[#1E293B]/60 border border-slate-200 dark:border-slate-800 text-xs"
               >
                 <div className="flex items-center justify-between font-semibold mb-0.5">
                   <span>{c.label}</span>
                   <span className="font-mono text-indigo-500">{c.abs_z.toFixed(1)}σ</span>
                 </div>
-                <p className="text-slate-600 dark:text-slate-400">{c.summary}</p>
+                <p className="text-[#334155] dark:text-[#CBD5E1]">{c.summary}</p>
               </div>
             ))
           )}
 
           {exp.feature_attributions && exp.feature_attributions.length > 0 && (
-            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="p-3 rounded-lg bg-white dark:bg-[#1E293B]/60 border border-slate-200 dark:border-slate-800 space-y-2">
               <h4 className="text-xs font-semibold">Tree Feature Attribution (Signed Impact %)</h4>
               {exp.feature_attributions.map((attr) => {
                 const pos = attr.impact_pct >= 0;
@@ -206,7 +206,7 @@ export function ExplainabilityPanel({
               className={`p-2.5 rounded-lg border text-xs ${
                 exp.microseismic_fft.microfracture_flag
                   ? "bg-rose-500/10 border-rose-500/30 text-rose-400"
-                  : "bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 text-slate-500"
+                  : "bg-white dark:bg-[#1E293B]/60 border-slate-200 dark:border-slate-800 text-[#334155] dark:text-[#CBD5E1]"
               }`}
             >
               <span className="font-semibold">Piezo FFT Spectrum:</span>{" "}
@@ -231,7 +231,7 @@ export function ExplainabilityPanel({
 
         <div className="space-y-3">
           {breakdown && (
-            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="p-3 rounded-lg bg-white dark:bg-[#1E293B]/60 border border-slate-200 dark:border-slate-800 space-y-2">
               <h4 className="text-xs font-semibold">Hybrid Detector Breakdown (0–100)</h4>
               {exp.rf_hazard_score !== undefined && (
                 <MeterBar label="Random Forest (Supervised Hazard)" value={exp.rf_hazard_score} />
@@ -242,15 +242,15 @@ export function ExplainabilityPanel({
               {exp.cross_sensor_features && (
                 <div className="pt-2 border-t border-slate-200 dark:border-slate-800 grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
                   <div>
-                    <span className="text-slate-500">Gas Ratio:</span>{" "}
+                    <span className="text-[#334155] dark:text-[#CBD5E1]">Gas Ratio:</span>{" "}
                     <strong>{exp.cross_sensor_features.gas_composite_ratio.toFixed(2)}x</strong>
                   </div>
                   <div>
-                    <span className="text-slate-500">Struct Index:</span>{" "}
+                    <span className="text-[#334155] dark:text-[#CBD5E1]">Struct Index:</span>{" "}
                     <strong>{exp.cross_sensor_features.structural_energy_index.toFixed(2)}</strong>
                   </div>
                   <div>
-                    <span className="text-slate-500">Seismic-IMU:</span>{" "}
+                    <span className="text-[#334155] dark:text-[#CBD5E1]">Seismic-IMU:</span>{" "}
                     <strong>{exp.cross_sensor_features.seismic_imu_coherence.toFixed(2)}</strong>
                   </div>
                 </div>
@@ -258,15 +258,15 @@ export function ExplainabilityPanel({
             </div>
           )}
 
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+          <div className="p-3 rounded-lg bg-white dark:bg-[#1E293B]/60 border border-slate-200 dark:border-slate-800">
             <div className="flex items-center gap-2 text-xs font-semibold mb-1">
               <GitCompareArrows className="w-4 h-4 text-indigo-500" />
               <span>Cross-Node Fusion</span>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-400">{exp.cross_node.summary}</p>
+            <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">{exp.cross_node.summary}</p>
           </div>
 
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+          <div className="p-3 rounded-lg bg-white dark:bg-[#1E293B]/60 border border-slate-200 dark:border-slate-800">
             <h4 className="text-xs font-semibold mb-2">Domain Deviation (σ) & Risk Index</h4>
             <div className="grid grid-cols-3 gap-2 text-center">
               {Object.entries(exp.domain_scores).map(([domain, val]) => (
@@ -274,10 +274,10 @@ export function ExplainabilityPanel({
                   key={domain}
                   className="p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
                 >
-                  <div className="text-[11px] uppercase text-slate-500">{domain}</div>
+                  <div className="text-[11px] uppercase text-[#334155] dark:text-[#CBD5E1]">{domain}</div>
                   <div className="text-sm font-bold font-mono">{Number(val).toFixed(1)}σ</div>
                   {domainRisk && (
-                    <div className="text-[10px] text-slate-500">
+                    <div className="text-[10px] text-[#334155] dark:text-[#CBD5E1]">
                       Risk {domainRisk[domain] ?? 0}/100
                     </div>
                   )}
@@ -286,7 +286,7 @@ export function ExplainabilityPanel({
             </div>
           </div>
 
-          <div className="flex items-start gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="flex items-start gap-2 text-[11px] text-[#334155] dark:text-[#E2E8F0]">
             <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>{exp.disclaimer}</span>
           </div>
@@ -323,7 +323,7 @@ export function ExplainabilityPanel({
         )}
         {benchStatus === "ready" &&
           (!realBenchmarks?.datasets || Object.keys(realBenchmarks.datasets).length === 0) && (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">
               No offline UCI benchmark metrics found yet. Run backend/scripts/train_real_datasets.py.
             </p>
           )}
@@ -334,11 +334,11 @@ export function ExplainabilityPanel({
               {Object.entries(realBenchmarks.datasets).map(([key, ds]) => (
                 <div
                   key={key}
-                  className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2"
+                  className="p-3 rounded-lg bg-white dark:bg-[#1E293B]/60 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2"
                 >
                   <div>
                     <div className="font-semibold text-slate-800 dark:text-slate-100">{ds.name}</div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[11px] text-[#334155] dark:text-[#CBD5E1]">
                       80/20 Stratified Split • n={ds.sample_count.toLocaleString()}
                     </div>
                   </div>
@@ -346,7 +346,7 @@ export function ExplainabilityPanel({
                     <div className="font-bold text-indigo-500">
                       F1 {(ds.f1_macro * 100).toFixed(1)}% • Acc {(ds.accuracy * 100).toFixed(1)}%
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[11px] text-[#334155] dark:text-[#CBD5E1]">
                       RF AUC {ds.roc_auc.toFixed(3)}
                       {ds.isolation_forest_roc_auc !== undefined
                         ? ` • IsoForest AUC ${ds.isolation_forest_roc_auc.toFixed(3)}`

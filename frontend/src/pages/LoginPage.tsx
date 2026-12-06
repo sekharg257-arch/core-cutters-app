@@ -167,13 +167,13 @@ export function LoginPage({
         />
       </div>
 
-      <div className="relative z-10 w-full max-w-md rounded-2xl border border-amber-500/35 bg-[#0F172A]/90 backdrop-blur-xl p-7 shadow-2xl shadow-violet-950/60 space-y-5 animate-modal-enter royal-glass-sweep">
+      <div className="relative z-10 w-full max-w-md rounded-2xl border border-[rgba(148,163,184,0.35)] bg-[#0F172A] p-7 shadow-2xl shadow-violet-950/60 space-y-5 animate-modal-enter royal-glass-sweep">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 whitespace-nowrap">
             <RoyalShieldEmblem size="md" floating />
             <div>
               <h1 className="text-xl font-bold tracking-tight text-white">CORE CUTTERS</h1>
-              <p className="text-xs text-slate-300">
+              <p className="text-xs text-[#CBD5E1]">
                 Luminous Royal Mine Safety Console
               </p>
             </div>
@@ -182,7 +182,7 @@ export function LoginPage({
             <button
               type="button"
               onClick={onBackToLanding}
-              className="royal-btn flex items-center gap-1 text-xs text-slate-300 hover:text-amber-400 whitespace-nowrap shrink-0"
+              className="royal-btn flex items-center gap-1 text-xs text-[#E2E8F0] hover:text-[#FBBF24] whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Home
             </button>
@@ -190,7 +190,7 @@ export function LoginPage({
         </div>
 
         {/* Auth mode switcher */}
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#070B19]/90 border border-slate-800 text-xs font-semibold">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#060A14] border border-slate-700 text-xs font-semibold">
           <button
             type="button"
             onClick={() => {
@@ -199,8 +199,8 @@ export function LoginPage({
             }}
             className={`royal-btn whitespace-nowrap py-2 px-2 rounded-lg ${
               mode === "login"
-                ? "bg-[#1E293B] shadow text-amber-400 border border-amber-500/35"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-[#FBBF24] text-[#090D16] font-bold shadow"
+                : "text-[#CBD5E1] hover:text-white"
             }`}
           >
             Sign In
@@ -213,8 +213,8 @@ export function LoginPage({
             }}
             className={`royal-btn whitespace-nowrap py-2 px-2 rounded-lg ${
               mode === "register"
-                ? "bg-[#1E293B] shadow text-amber-400 border border-amber-500/35"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-[#FBBF24] text-[#090D16] font-bold shadow"
+                : "text-[#CBD5E1] hover:text-white"
             }`}
           >
             Register Org
@@ -227,8 +227,8 @@ export function LoginPage({
             }}
             className={`royal-btn whitespace-nowrap py-2 px-2 rounded-lg ${
               mode === "forgot"
-                ? "bg-[#1E293B] shadow text-amber-400 border border-amber-500/35"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-[#FBBF24] text-[#090D16] font-bold shadow"
+                : "text-[#CBD5E1] hover:text-white"
             }`}
           >
             Recover
@@ -285,7 +285,7 @@ export function LoginPage({
                   <button
                     type="button"
                     onClick={() => setShowPass((s) => !s)}
-                    className="absolute right-3 top-2.5 text-slate-400 hover:text-amber-300"
+                    className="absolute right-3 top-2.5 text-[#CBD5E1] hover:text-[#FBBF24]"
                     aria-label="Toggle password visibility"
                   >
                     {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -294,12 +294,12 @@ export function LoginPage({
               </div>
 
               <div className="flex items-center justify-between text-xs">
-                <label className="inline-flex items-center gap-2 text-slate-300">
+                <label className="inline-flex items-center gap-2 text-[#E2E8F0]">
                   <input
                     type="checkbox"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="accent-amber-500"
+                    className="accent-amber-400"
                   />
                   Remember me
                 </label>
@@ -309,7 +309,7 @@ export function LoginPage({
                     setError(null);
                     setMode("forgot");
                   }}
-                  className="text-amber-400 hover:text-amber-300 hover:underline font-medium"
+                  className="text-[#FDE68A] hover:text-[#FBBF24] hover:underline font-medium"
                 >
                   Forgot password?
                 </button>
@@ -318,30 +318,30 @@ export function LoginPage({
               <button
                 type="submit"
                 disabled={submitting}
-                className="royal-btn w-full py-2.5 rounded-xl bg-gradient-to-r from-violet-600 via-purple-600 to-amber-500 hover:from-violet-500 hover:to-amber-400 disabled:opacity-50 text-white text-sm font-semibold shadow-lg shadow-violet-900/40"
+                className="royal-btn w-full py-2.5 rounded-xl bg-[#FBBF24] hover:bg-[#F59E0B] disabled:opacity-60 text-[#090D16] text-sm font-bold shadow-lg"
               >
                 {submitting ? "Signing in..." : "Sign In"}
               </button>
             </form>
 
             <div className="relative flex items-center py-0.5">
-              <div className="flex-grow border-t border-slate-800" />
-              <span className="mx-3 text-[11px] uppercase tracking-wider text-slate-400">or</span>
-              <div className="flex-grow border-t border-slate-800" />
+              <div className="flex-grow border-t border-slate-700" />
+              <span className="mx-3 text-[11px] uppercase tracking-wider text-[#94A3B8]">or</span>
+              <div className="flex-grow border-t border-slate-700" />
             </div>
 
             <button
               type="button"
               onClick={handleGoogleOAuth}
-              className="royal-btn w-full flex items-center justify-center gap-2.5 py-2.5 rounded-xl border border-slate-700 bg-[#1E293B]/70 hover:bg-[#1E293B] hover:border-amber-500/40 text-xs font-semibold text-slate-100"
+              className="royal-btn w-full flex items-center justify-center gap-2.5 py-2.5 rounded-xl border border-slate-600 bg-[#162033] hover:bg-[#1E293B] hover:border-amber-400 text-xs font-semibold text-white"
             >
-              <Mail className="w-4 h-4 text-amber-400" />
+              <Mail className="w-4 h-4 text-[#FBBF24]" />
               <span>Continue with Google / Gmail</span>
               <span
-                className={`ml-1 px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                className={`ml-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold ${
                   googleConfig.enabled
-                    ? "bg-emerald-500/20 text-emerald-300"
-                    : "bg-slate-800 text-slate-400"
+                    ? "bg-[#064E3B] text-[#6EE7B7] border border-[#10B981]"
+                    : "bg-[#1E293B] text-[#E2E8F0] border border-slate-600"
                 }`}
               >
                 {googleConfig.enabled ? "ACTIVE" : "SETUP"}
@@ -410,7 +410,7 @@ export function LoginPage({
             <button
               type="submit"
               disabled={submitting}
-              className="royal-btn w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-amber-500 hover:from-violet-500 hover:to-amber-400 disabled:opacity-50 text-white text-sm font-semibold"
+              className="royal-btn w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#FBBF24] hover:bg-[#F59E0B] disabled:opacity-60 text-[#090D16] text-sm font-bold"
             >
               <UserPlus className="w-4 h-4" />
               {submitting ? "Creating Organization..." : "Create Organization & Sign In"}
@@ -429,19 +429,19 @@ export function LoginPage({
                 value={forgotIdent}
                 onChange={(e) => setForgotIdent(e.target.value)}
                 placeholder="operator@gmail.com"
-                className="w-full px-3 py-2 rounded-lg border border-slate-700 bg-[#1E293B]/90 text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+                className="w-full px-3 py-2 rounded-lg border border-slate-600 bg-[#1E293B] text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-violet-400"
               />
               <button
                 type="submit"
                 disabled={submitting}
-                className="royal-btn w-full flex items-center justify-center gap-1.5 py-2 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-xs font-semibold"
+                className="royal-btn w-full flex items-center justify-center gap-1.5 py-2 rounded-lg border border-[#F59E0B] bg-[#78350F]/80 hover:bg-[#78350F] text-[#FEF08A] text-xs font-semibold"
               >
                 <Mail className="w-3.5 h-3.5" />
                 Send 6-Digit Recovery OTP via Gmail
               </button>
             </form>
 
-            <form onSubmit={handleVerifyOtp} className="space-y-2.5 pt-3 border-t border-slate-800">
+            <form onSubmit={handleVerifyOtp} className="space-y-2.5 pt-3 border-t border-slate-700">
               <label className="block text-xs font-semibold text-slate-200">
                 6-Digit OTP Code &amp; New Password (8+)
               </label>
@@ -452,7 +452,7 @@ export function LoginPage({
                 value={otpCode}
                 onChange={(e) => setOtpCode(e.target.value)}
                 placeholder="6-digit OTP (e.g. 482910)"
-                className="w-full px-3 py-2 rounded-lg border border-slate-700 bg-[#1E293B]/90 text-amber-300 placeholder-slate-400 text-xs font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-violet-500"
+                className="w-full px-3 py-2 rounded-lg border border-slate-600 bg-[#1E293B] text-[#FEF08A] placeholder-slate-400 text-xs font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-violet-400"
               />
               <input
                 required
@@ -460,12 +460,12 @@ export function LoginPage({
                 value={newResetPass}
                 onChange={(e) => setNewResetPass(e.target.value)}
                 placeholder="New password (min 8 chars)"
-                className="w-full px-3 py-2 rounded-lg border border-slate-700 bg-[#1E293B]/90 text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+                className="w-full px-3 py-2 rounded-lg border border-slate-600 bg-[#1E293B] text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-violet-400"
               />
               <button
                 type="submit"
                 disabled={submitting}
-                className="royal-btn w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-amber-500 hover:from-violet-500 hover:to-amber-400 text-white text-xs font-semibold"
+                className="royal-btn w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#FBBF24] hover:bg-[#F59E0B] text-[#090D16] text-xs font-bold"
               >
                 <KeyRound className="w-3.5 h-3.5" />
                 Verify OTP &amp; Reset Password

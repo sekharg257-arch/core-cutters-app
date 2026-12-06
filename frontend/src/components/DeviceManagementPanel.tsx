@@ -16,7 +16,7 @@ function stateStyle(state: string): string {
     ? "text-emerald-500"
     : state === "OFFLINE"
       ? "text-rose-500"
-      : "text-slate-500";
+      : "text-[#334155] dark:text-[#CBD5E1]";
 }
 
 export function DeviceManagementPanel() {
@@ -238,7 +238,7 @@ export function DeviceManagementPanel() {
     <section className="royal-card p-5 space-y-4">
       <header>
         <h2 className="text-base font-bold">Hardware gateways, calibration & API keys</h2>
-        <p className="text-xs text-slate-500 mt-1">
+        <p className="text-xs text-[#334155] dark:text-[#CBD5E1] mt-1">
           Device status is based on authenticated gateway heartbeats and received hardware packets. Simulation is shown separately.
         </p>
       </header>
@@ -281,7 +281,7 @@ export function DeviceManagementPanel() {
         <div className="grid gap-4 lg:grid-cols-2">
           <form onSubmit={createGateway} className="space-y-2 rounded-lg border border-slate-200 dark:border-slate-800 p-3">
             <h3 className="text-sm font-semibold">Register Raspberry Pi gateway</h3>
-            <label className="block text-xs text-slate-500">
+            <label className="block text-xs text-[#334155] dark:text-[#CBD5E1]">
               Gateway ID
               <input
                 required
@@ -293,7 +293,7 @@ export function DeviceManagementPanel() {
                 className="mt-1 w-full rounded border border-slate-300 dark:border-slate-700 bg-transparent px-2 py-1.5 text-sm"
               />
             </label>
-            <label className="block text-xs text-slate-500">
+            <label className="block text-xs text-[#334155] dark:text-[#CBD5E1]">
               Site
               <select
                 required
@@ -311,7 +311,7 @@ export function DeviceManagementPanel() {
 
           <form onSubmit={attachNode} className="space-y-2 rounded-lg border border-slate-200 dark:border-slate-800 p-3">
             <h3 className="text-sm font-semibold">Attach provisioned node</h3>
-            <label className="block text-xs text-slate-500">
+            <label className="block text-xs text-[#334155] dark:text-[#CBD5E1]">
               Active gateway
               <select
                 required
@@ -324,7 +324,7 @@ export function DeviceManagementPanel() {
                 ))}
               </select>
             </label>
-            <label className="block text-xs text-slate-500">
+            <label className="block text-xs text-[#334155] dark:text-[#CBD5E1]">
               Unattached node
               <select
                 required
@@ -343,7 +343,7 @@ export function DeviceManagementPanel() {
       )}
 
       {gateways.length === 0 ? (
-        <p className="text-sm text-slate-500">No hardware gateways are registered for this organization.</p>
+        <p className="text-sm text-[#334155] dark:text-[#CBD5E1]">No hardware gateways are registered for this organization.</p>
       ) : (
         <div className="space-y-3">
           {gateways.map((gateway) => {
@@ -353,7 +353,7 @@ export function DeviceManagementPanel() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-semibold">{gateway.gateway_id}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">
                       Gateway <strong className={stateStyle(gateway.status)}>{gateway.status}</strong>
                       {" · "}Health {gateway.health_status}
                       {" · "}Last heartbeat: {gateway.last_seen_at ? new Date(gateway.last_seen_at).toLocaleString() : "Never"}
@@ -366,7 +366,7 @@ export function DeviceManagementPanel() {
                   )}
                 </div>
                 {gatewayDevices.length === 0 ? (
-                  <p className="mt-2 text-xs text-slate-500">No node attached.</p>
+                  <p className="mt-2 text-xs text-[#334155] dark:text-[#CBD5E1]">No node attached.</p>
                 ) : (
                   <ul className="mt-2 divide-y divide-slate-200 dark:divide-slate-800">
                     {gatewayDevices.map((device) => (
@@ -390,7 +390,7 @@ export function DeviceManagementPanel() {
       {nodes.length > 0 && (
         <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2">
           <h3 className="text-sm font-semibold">Node Sensor Calibration (Zero / Tare Baselines)</h3>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">
             Captures load-cell tare, roof ultrasonic distance baseline, and clean-air gas ADC offsets from the latest reading and applies them during telemetry preprocessing.
           </p>
           <div className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -406,8 +406,8 @@ export function DeviceManagementPanel() {
                 <div key={node.node_id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div>
                     <span className="font-semibold">{node.name}</span>{" "}
-                    <code className="font-mono text-slate-500">({node.node_id})</code>
-                    <div className="text-[11px] text-slate-500 font-mono mt-0.5">
+                    <code className="font-mono text-[#334155] dark:text-[#CBD5E1]">({node.node_id})</code>
+                    <div className="text-[11px] text-[#334155] dark:text-[#CBD5E1] font-mono mt-0.5">
                       {hasCal
                         ? `Tare=${cal.hx711_tare ?? "—"} · Dist=${cal.distance_baseline_cm ?? "—"}cm · MQ4=${cal.mq4_baseline_adc ?? "—"} · MQ135=${cal.mq135_baseline_adc ?? "—"} · MQ2=${cal.mq2_baseline_adc ?? "—"}`
                         : "Uncalibrated (raw sensor units)"}
@@ -447,7 +447,7 @@ export function DeviceManagementPanel() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold">Emergency Actuation & Relay Downlink (Raspberry Pi 5)</h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">
                 Queue verified hardware commands polled via X-Device-Key with automatic relay acknowledgment.
               </p>
             </div>
@@ -591,7 +591,7 @@ export function DeviceManagementPanel() {
           )}
 
           <form onSubmit={createApiKey} className="flex flex-wrap items-end gap-2 text-xs">
-            <label className="flex-1 min-w-[160px] text-slate-500">
+            <label className="flex-1 min-w-[160px] text-[#334155] dark:text-[#CBD5E1]">
               Key Label
               <input
                 required
@@ -603,7 +603,7 @@ export function DeviceManagementPanel() {
                 className="mt-1 w-full rounded border border-slate-300 dark:border-slate-700 bg-transparent px-2 py-1.5 text-xs"
               />
             </label>
-            <label className="text-slate-500">
+            <label className="text-[#334155] dark:text-[#CBD5E1]">
               Scoped Site
               <select
                 required
@@ -632,8 +632,8 @@ export function DeviceManagementPanel() {
                 <li key={k.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="font-semibold">{k.name}</span>{" "}
-                    <code className="font-mono text-slate-500">{k.key_prefix}…</code>{" "}
-                    <span className="text-slate-500">· Site #{k.site_id}</span>{" "}
+                    <code className="font-mono text-[#334155] dark:text-[#CBD5E1]">{k.key_prefix}…</code>{" "}
+                    <span className="text-[#334155] dark:text-[#CBD5E1]">· Site #{k.site_id}</span>{" "}
                     <span className={k.is_active ? "text-emerald-500" : "text-rose-500"}>
                       · {k.is_active ? "Active" : "Revoked"}
                     </span>

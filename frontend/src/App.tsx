@@ -86,7 +86,7 @@ function DashboardShell() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
+      <div className="min-h-screen flex items-center justify-center text-sm text-[#334155] dark:text-[#CBD5E1]">
         Loading CORE CUTTERS session...
       </div>
     );

@@ -245,16 +245,16 @@ export function CommandPalette({
               }
             }}
             placeholder="Type a command, tab, or export..."
-            className="w-full bg-transparent text-sm text-slate-100 placeholder-slate-400 focus:outline-none"
+            className="w-full bg-[#1E293B] text-sm text-white placeholder-[#94A3B8] px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-violet-400"
           />
-          <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-400">
+          <kbd className="px-1.5 py-0.5 rounded bg-[#162033] border border-slate-600 text-[10px] font-mono text-[#E2E8F0]">
             ESC
           </kbd>
         </div>
 
         <div className="max-h-80 overflow-y-auto p-2 space-y-1">
           {filtered.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">
+            <div className="py-8 text-center text-xs text-[#E2E8F0]">
               No matching operator commands.
             </div>
           ) : (
@@ -268,15 +268,15 @@ export function CommandPalette({
                   onClick={() => execute(item)}
                   className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-left text-xs transition-colors duration-150 ${
                     selected
-                      ? "bg-gradient-to-r from-violet-600/35 to-amber-500/20 border border-amber-400/40 text-white"
-                      : "border border-transparent text-slate-300 hover:bg-[#1E293B]/60"
+                      ? "bg-[#1E293B] border border-[#FBBF24] text-white"
+                      : "border border-transparent text-[#E2E8F0] hover:bg-[#162033]"
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     {item.icon}
                     <span className="font-semibold truncate">{item.label}</span>
                   </span>
-                  <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                  <span className="text-[10px] font-mono text-[#CBD5E1] shrink-0">
                     {item.group} · {item.hint}
                   </span>
                 </button>
@@ -285,7 +285,7 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="px-4 py-2 border-t border-slate-800 bg-[#070B19]/70 flex items-center justify-between text-[10px] text-slate-400 font-mono">
+        <div className="px-4 py-2 border-t border-slate-700 bg-[#060A14] flex items-center justify-between text-[10px] text-[#CBD5E1] font-mono">
           <span className="inline-flex items-center gap-1">
             <Command className="w-3 h-3 text-amber-400" /> Ctrl+K Quick Palette
           </span>

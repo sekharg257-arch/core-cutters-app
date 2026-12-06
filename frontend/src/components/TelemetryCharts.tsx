@@ -12,11 +12,21 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useTheme } from "../context/ThemeContext";
 import { api } from "../api/client";
 import type { ForecastResponse, TelemetryPacket } from "../types";
 
 export function TelemetryCharts({ history }: { history: TelemetryPacket[] }) {
+  const { dark } = useTheme();
   const [forecast, setForecast] = useState<ForecastResponse | null>(null);
+  const axisTickColor = dark ? "#E2E8F0" : "#0F172A";
+  const gridStroke = dark ? "#334155" : "#CBD5E1";
+  const tooltipStyle = {
+    backgroundColor: dark ? "#0F172A" : "#FFFFFF",
+    borderColor: dark ? "#475569" : "#94A3B8",
+    color: dark ? "#FFFFFF" : "#090D16",
+    fontSize: "12px",
+  };
   const n1 = history.filter((p) => p.node_id === "node_1");
   const n2 = history.filter((p) => p.node_id === "node_2");
 
@@ -85,7 +95,7 @@ export function TelemetryCharts({ history }: { history: TelemetryPacket[] }) {
 
   if (n1Points.length === 0 && n2.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500">
+      <div className="royal-card p-8 text-center text-sm text-[#334155] dark:text-[#CBD5E1]">
         Waiting for time-series telemetry samples...
       </div>
     );
@@ -96,26 +106,19 @@ export function TelemetryCharts({ history }: { history: TelemetryPacket[] }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
-          <h3 className="text-sm font-bold mb-1">Cross-Node Gas Channels (ADC)</h3>
-          <p className="text-xs text-slate-500 mb-4">
+        <div className="royal-card p-5">
+          <h3 className="text-sm font-bold mb-1 text-[#090D16] dark:text-white">Cross-Node Gas Channels (ADC)</h3>
+          <p className="text-xs text-[#334155] dark:text-[#CBD5E1] mb-4">
             Node 1 MQ-4 / MQ-2 / MQ-135 compared with Node 2 MQ-2
           </p>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={n1Points}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
-                <XAxis dataKey="time" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#334155",
-                    color: "#f8fafc",
-                    fontSize: "12px",
-                  }}
-                />
-                <Legend />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} opacity={0.45} />
+                <XAxis dataKey="time" tick={{ fontSize: 11, fill: axisTickColor }} stroke={axisTickColor} />
+                <YAxis tick={{ fontSize: 11, fill: axisTickColor }} stroke={axisTickColor} />
+                <Tooltip contentStyle={tooltipStyle} />
+                <Legend wrapperStyle={{ color: axisTickColor, fontSize: "12px" }} />
                 <Line type="monotone" dataKey="mq4" name="N1 MQ-4" stroke="#f59e0b" dot={false} strokeWidth={2} />
                 <Line type="monotone" dataKey="mq2_n1" name="N1 MQ-2" stroke="#ef4444" dot={false} strokeWidth={2} />
                 <Line type="monotone" dataKey="mq2_n2" name="N2 MQ-2" stroke="#ec4899" dot={false} strokeWidth={2} strokeDasharray="4 2" />
@@ -125,24 +128,17 @@ export function TelemetryCharts({ history }: { history: TelemetryPacket[] }) {
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
-          <h3 className="text-sm font-bold mb-1">Structural Vibration & Displacement</h3>
-          <p className="text-xs text-slate-500 mb-4">Node 1 Piezo ADC & Ultrasonic Distance (cm)</p>
+        <div className="royal-card p-5">
+          <h3 className="text-sm font-bold mb-1 text-[#090D16] dark:text-white">Structural Vibration &amp; Displacement</h3>
+          <p className="text-xs text-[#334155] dark:text-[#CBD5E1] mb-4">Node 1 Piezo ADC &amp; Ultrasonic Distance (cm)</p>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={n1Points}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
-                <XAxis dataKey="time" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#334155",
-                    color: "#f8fafc",
-                    fontSize: "12px",
-                  }}
-                />
-                <Legend />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} opacity={0.45} />
+                <XAxis dataKey="time" tick={{ fontSize: 11, fill: axisTickColor }} stroke={axisTickColor} />
+                <YAxis tick={{ fontSize: 11, fill: axisTickColor }} stroke={axisTickColor} />
+                <Tooltip contentStyle={tooltipStyle} />
+                <Legend wrapperStyle={{ color: axisTickColor, fontSize: "12px" }} />
                 <Line type="monotone" dataKey="piezo" name="Piezo ADC" stroke="#8b5cf6" dot={false} strokeWidth={2} />
                 <Line type="monotone" dataKey="distance" name="Distance (cm)" stroke="#10b981" dot={false} strokeWidth={2} />
               </LineChart>
@@ -151,35 +147,28 @@ export function TelemetryCharts({ history }: { history: TelemetryPacket[] }) {
         </div>
       </div>
 
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+      <div className="royal-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-          <h3 className="text-sm font-bold">
-            Ensemble Anomaly Score Timeline & 15-Minute Forecast (0–100)
+          <h3 className="text-sm font-bold text-[#090D16] dark:text-white">
+            Ensemble Anomaly Score Timeline &amp; 15-Minute Forecast (0–100)
           </h3>
           {ttcMin !== null && (
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-rose-500/15 text-rose-500 border border-rose-500/30 animate-pulse">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-rose-50 text-rose-950 border border-rose-600 dark:bg-[#881337]/95 dark:text-white dark:border-[#F43F5E] animate-pulse">
               Fukuzono Time-to-Critical: {ttcMin.toFixed(1)} min ({forecast?.fukuzono_driver})
             </span>
           )}
         </div>
-        <p className="text-xs text-slate-500 mb-4">
+        <p className="text-xs text-[#334155] dark:text-[#CBD5E1] mb-4">
           Dotted purple line shows Predicted Next 15 Minutes with 95% conformal uncertainty band
         </p>
         <div className="h-56">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={timelinePoints}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
-              <XAxis dataKey="time" tick={{ fontSize: 11 }} />
-              <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: "#0f172a",
-                  borderColor: "#334155",
-                  color: "#f8fafc",
-                  fontSize: "12px",
-                }}
-              />
-              <Legend />
+              <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} opacity={0.45} />
+              <XAxis dataKey="time" tick={{ fontSize: 11, fill: axisTickColor }} stroke={axisTickColor} />
+              <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: axisTickColor }} stroke={axisTickColor} />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Legend wrapperStyle={{ color: axisTickColor, fontSize: "12px" }} />
               <ReferenceLine y={60} stroke="#f59e0b" strokeDasharray="4 4" label="Warning" />
               <ReferenceLine y={80} stroke="#ef4444" strokeDasharray="4 4" label="Critical" />
               <Area

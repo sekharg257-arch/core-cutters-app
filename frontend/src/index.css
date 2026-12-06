@@ -148,16 +148,44 @@
  * -------------------------------------------------------------------------- */
 @layer base {
   body {
-    background-color: #faf8f2;
-    color: #0f172a;
+    background-color: #f8fafc;
+    color: #090d16;
   }
 
   .dark body {
-    background-color: #070b19;
-    color: #f8fafc;
+    background-color: #060a14;
+    color: #ffffff;
     background-image:
-      radial-gradient(circle at 12% 0%, rgba(139, 92, 246, 0.16), transparent 36%),
-      radial-gradient(circle at 88% 8%, rgba(245, 158, 11, 0.11), transparent 32%);
+      radial-gradient(circle at 12% 0%, rgba(139, 92, 246, 0.12), transparent 36%),
+      radial-gradient(circle at 88% 8%, rgba(245, 158, 11, 0.08), transparent 32%);
+  }
+
+  input,
+  select,
+  textarea {
+    background-color: #ffffff;
+    color: #090d16;
+    border-color: #94a3b8;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #475569;
+    opacity: 1;
+  }
+
+  .dark input,
+  .dark select,
+  .dark textarea {
+    background-color: #1e293b;
+    color: #ffffff;
+    border-color: rgba(148, 163, 184, 0.42);
+  }
+
+  .dark input::placeholder,
+  .dark textarea::placeholder {
+    color: #94a3b8;
+    opacity: 1;
   }
 
   .font-mono {
@@ -166,15 +194,15 @@
 }
 
 /* --------------------------------------------------------------------------
- * @layer components — Luminous Royal surfaces, shimmer sweep & skeletons
+ * @layer components — Luminous Royal High-Contrast Surfaces (WCAG AAA)
  * -------------------------------------------------------------------------- */
 @layer components {
   .royal-card {
-    @apply rounded-xl border border-slate-200/90 dark:border-slate-700/70 bg-white dark:bg-[#0F172A]/95 shadow-sm transition-all duration-300 ease-out;
+    @apply rounded-xl border border-[#CBD5E1] dark:border-[rgba(148,163,184,0.28)] bg-white dark:bg-[#0F172A] text-[#090D16] dark:text-[#F8FAFC] shadow-sm transition-all duration-300 ease-out;
   }
 
   .royal-card-interactive {
-    @apply royal-card hover:-translate-y-[3px] hover:shadow-xl hover:shadow-violet-950/20 hover:border-amber-400/60 dark:hover:border-violet-400/60 active:translate-y-0;
+    @apply royal-card hover:-translate-y-[3px] hover:shadow-xl hover:shadow-violet-950/25 hover:border-amber-500/80 dark:hover:border-amber-400/75 active:translate-y-0;
   }
 
   .royal-btn {
@@ -182,7 +210,7 @@
   }
 
   .royal-surface-elevated {
-    @apply bg-amber-50/40 dark:bg-[#1E293B]/80 border border-slate-200 dark:border-slate-700/70 transition-colors duration-200;
+    @apply bg-[#F1F5F9] dark:bg-[#162033] border border-[#CBD5E1] dark:border-[rgba(148,163,184,0.28)] text-[#090D16] dark:text-[#F8FAFC] transition-colors duration-200;
   }
 
   .royal-glass-sweep,

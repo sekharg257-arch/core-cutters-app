@@ -276,7 +276,7 @@ export function SettingsPage({
           >
             <div>
               <h3 className="text-base font-bold mb-1">{node.name}</h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">
                 ID: <code className="font-mono">{node.node_id}</code> • {node.location_label}
               </p>
             </div>
@@ -285,7 +285,7 @@ export function SettingsPage({
               {Object.entries(node.sensors).map(([sensorKey, st]) => (
                 <div
                   key={sensorKey}
-                  className="flex items-center justify-between px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-xs"
+                  className="flex items-center justify-between px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1E293B]/60 text-xs"
                 >
                   <span className="font-mono font-semibold">{sensorKey}</span>
                   <button
@@ -294,7 +294,7 @@ export function SettingsPage({
                     className={`px-2.5 py-1 rounded font-semibold disabled:opacity-50 ${
                       st === "ACTIVE"
                         ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/30"
-                        : "bg-slate-500/20 text-slate-400 border border-slate-500/30"
+                        : "bg-slate-500/20 text-[#334155] dark:text-[#CBD5E1] border border-slate-500/30"
                     }`}
                   >
                     {st}
@@ -324,7 +324,7 @@ export function SettingsPage({
                   ["critical_anomaly_score", "Critical Anomaly (0-100)"],
                 ].map(([key, label]) => (
                   <label key={key} className="block">
-                    <span className="text-[11px] text-slate-500">{label}</span>
+                    <span className="text-[11px] text-[#334155] dark:text-[#CBD5E1]">{label}</span>
                     <input
                       type="number"
                       min="0.1"
@@ -341,7 +341,7 @@ export function SettingsPage({
                           },
                         }))
                       }
-                      className="mt-1 w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+                      className="mt-1 w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] font-mono"
                     />
                   </label>
                 ))}
@@ -374,25 +374,25 @@ export function SettingsPage({
             <div className="space-y-2.5 text-xs">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div className="p-2.5 rounded-lg royal-surface-elevated">
-                  <div className="text-slate-500">Pressure</div>
+                  <div className="text-[#334155] dark:text-[#CBD5E1]">Pressure</div>
                   <div className="font-mono font-bold tabular-nums text-sm">
                     {surfaceWeather.surface_pressure_hpa.toFixed(1)} hPa
                   </div>
                 </div>
                 <div className="p-2.5 rounded-lg royal-surface-elevated">
-                  <div className="text-slate-500">Surface Temp</div>
+                  <div className="text-[#334155] dark:text-[#CBD5E1]">Surface Temp</div>
                   <div className="font-mono font-bold tabular-nums text-sm">
                     {surfaceWeather.temperature_c.toFixed(1)}°C
                   </div>
                 </div>
                 <div className="p-2.5 rounded-lg royal-surface-elevated">
-                  <div className="text-slate-500">Rainfall</div>
+                  <div className="text-[#334155] dark:text-[#CBD5E1]">Rainfall</div>
                   <div className="font-mono font-bold tabular-nums text-sm">
                     {surfaceWeather.rainfall_mm.toFixed(1)} mm
                   </div>
                 </div>
                 <div className="p-2.5 rounded-lg royal-surface-elevated">
-                  <div className="text-slate-500">CH4 Outgassing</div>
+                  <div className="text-[#334155] dark:text-[#CBD5E1]">CH4 Outgassing</div>
                   <div
                     className={`font-bold text-sm ${
                       surfaceWeather.methane_outgassing_risk === "ELEVATED"
@@ -407,12 +407,12 @@ export function SettingsPage({
                 </div>
               </div>
               <p className="text-slate-600 dark:text-slate-300">{surfaceWeather.advisory}</p>
-              <div className="text-[11px] font-mono text-slate-500">
+              <div className="text-[11px] font-mono text-[#334155] dark:text-[#CBD5E1]">
                 Source: {surfaceWeather.source} • ΔP={surfaceWeather.barometric_drop_hpa} hPa
               </div>
             </div>
           ) : (
-            <p className="text-xs text-slate-500">Fetching surface barometric weather...</p>
+            <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">Fetching surface barometric weather...</p>
           )}
         </div>
 
@@ -422,7 +422,7 @@ export function SettingsPage({
               <Download className="w-4 h-4 text-violet-400" />
               <h3 className="text-base font-bold">Offline Safety Audit &amp; Telemetry Exports</h3>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[#334155] dark:text-[#E2E8F0]">
               Stream raw sensor logs directly from `/api/v1/telemetry/export` for compliance audits,
               offline Python retraining (`--csv`), or shift archive verification.
             </p>
@@ -431,7 +431,7 @@ export function SettingsPage({
             <button
               type="button"
               onClick={() => void api.downloadTelemetryExport("csv")}
-              className="royal-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-amber-500 text-white text-xs font-semibold"
+              className="royal-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#FBBF24] hover:bg-[#F59E0B] text-[#090D16] text-xs font-bold"
             >
               <Download className="w-3.5 h-3.5" />
               Download Telemetry CSV
@@ -439,9 +439,9 @@ export function SettingsPage({
             <button
               type="button"
               onClick={() => void api.downloadTelemetryExport("json")}
-              className="royal-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-[#1E293B] text-xs font-semibold"
+              className="royal-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#CBD5E1] dark:border-slate-600 bg-white dark:bg-[#162033] text-[#090D16] dark:text-white hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold"
             >
-              <Download className="w-3.5 h-3.5 text-amber-400" />
+              <Download className="w-3.5 h-3.5 text-amber-600 dark:text-[#FBBF24]" />
               Download Telemetry JSON
             </button>
           </div>
@@ -465,14 +465,14 @@ export function SettingsPage({
               {gmailCfg.smtp_configured ? "GMAIL SMTP / OAUTH READY" : "SMTP CREDENTIALS NOT SET"}
             </span>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-[#334155] dark:text-[#E2E8F0]">
             Automatically dispatch cooldown-throttled HTML hazard emails when risk enters CRITICAL.
             Configure <code className="font-mono">GMAIL_SENDER</code> &amp;{" "}
             <code className="font-mono">GMAIL_APP_PASSWORD</code> (or <code className="font-mono">GMAIL_TOKEN_JSON</code>) in backend <code className="font-mono">.env</code>.
           </p>
 
           <form onSubmit={handleSaveGmail} className="grid grid-cols-1 md:grid-cols-4 gap-2 text-xs">
-            <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950">
+            <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]">
               <input
                 type="checkbox"
                 checked={gmailCfg.enabled}
@@ -485,7 +485,7 @@ export function SettingsPage({
               placeholder="safety.chief@gmail.com, engineer@gmail.com"
               value={gmailCfg.recipients}
               onChange={(e) => setGmailCfg((g) => ({ ...g, recipients: e.target.value }))}
-              className="md:col-span-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              className="md:col-span-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
             />
             <select
               value={gmailCfg.min_severity}
@@ -495,7 +495,7 @@ export function SettingsPage({
                   min_severity: e.target.value as GmailAlertConfig["min_severity"],
                 }))
               }
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
             >
               <option value="CRITICAL">Critical Only</option>
               <option value="WARNING">Warning &amp; Critical</option>
@@ -504,7 +504,7 @@ export function SettingsPage({
             <div className="md:col-span-4 flex flex-wrap gap-2 pt-1">
               <button
                 type="submit"
-                className="royal-btn px-4 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-amber-500 text-white font-semibold"
+                className="royal-btn px-4 py-2 rounded-lg bg-[#FBBF24] hover:bg-[#F59E0B] text-[#090D16] font-bold"
               >
                 Save Gmail Recipients
               </button>
@@ -533,14 +533,14 @@ export function SettingsPage({
             <BellRing className="w-4 h-4 text-amber-500" />
             <h3 className="text-base font-bold">Mobile Push &amp; Webhook Alerts (ntfy.sh / Slack / Discord / Teams)</h3>
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">
             Optional phone alerts can use{" "}
             <code className="font-mono">https://ntfy.sh/your-mine-topic</code>, Slack, Discord,
             Microsoft Teams, or a custom HTTP webhook. CRITICAL alerts forward automatically to active webhooks.
           </p>
 
           <form onSubmit={handleSaveWebhook} className="grid grid-cols-1 md:grid-cols-5 gap-2 text-xs">
-            <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950">
+            <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]">
               <input
                 type="checkbox"
                 checked={webhook.enabled}
@@ -553,7 +553,7 @@ export function SettingsPage({
               placeholder="https://ntfy.sh/core-cutters-alerts"
               value={webhook.url}
               onChange={(e) => setWebhook((w) => ({ ...w, url: e.target.value }))}
-              className="md:col-span-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              className="md:col-span-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
             />
             <select
               value={webhook.format}
@@ -563,7 +563,7 @@ export function SettingsPage({
                   format: e.target.value as WebhookConfig["format"],
                 }))
               }
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
             >
               <option value="ntfy">ntfy.sh Push</option>
               <option value="slack">Slack Webhook</option>
@@ -579,7 +579,7 @@ export function SettingsPage({
                   min_severity: e.target.value as WebhookConfig["min_severity"],
                 }))
               }
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
             >
               <option value="WARNING">Warning &amp; Critical</option>
               <option value="CRITICAL">Critical Only</option>
@@ -589,7 +589,7 @@ export function SettingsPage({
               {isAdmin && (
                 <button
                   type="submit"
-                  className="royal-btn px-4 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-amber-500 text-white font-semibold"
+                  className="royal-btn px-4 py-2 rounded-lg bg-[#FBBF24] hover:bg-[#F59E0B] text-[#090D16] font-bold"
                 >
                   Save Webhook
                 </button>
@@ -618,21 +618,21 @@ export function SettingsPage({
               placeholder="Node ID (e.g. node_3)"
               value={newNodeId}
               onChange={(e) => setNewNodeId(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] font-mono"
             />
             <input
               required
               placeholder="Node Display Name"
               value={newNodeName}
               onChange={(e) => setNewNodeName(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
             />
             <input
               required
               placeholder="Mine Section / Location"
               value={newNodeLoc}
               onChange={(e) => setNewNodeLoc(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
             />
             <select
               value={newNodeProfile}
@@ -641,7 +641,7 @@ export function SettingsPage({
                   e.target.value as "structural_gas" | "environmental_gas" | "wearable_hri"
                 )
               }
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B]"
             >
               <option value="structural_gas">Full Structural + Gas</option>
               <option value="environmental_gas">Environmental + Gas</option>
@@ -701,14 +701,14 @@ export function SettingsPage({
               placeholder="Username"
               value={newUsername}
               onChange={(e) => setNewUsername(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] text-xs"
             />
             <input
               required
               placeholder="Full Name"
               value={newFullName}
               onChange={(e) => setNewFullName(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] text-xs"
             />
             <input
               required
@@ -716,12 +716,12 @@ export function SettingsPage({
               placeholder="Password (min 6 chars)"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] text-xs"
             />
             <select
               value={newRole}
               onChange={(e) => setNewRole(e.target.value as RoleType)}
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] text-xs"
             >
               <option value="viewer">Viewer</option>
               <option value="operator">Operator</option>
@@ -737,7 +737,7 @@ export function SettingsPage({
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-100 dark:bg-slate-950 text-slate-500 uppercase">
+              <thead className="bg-[#F1F5F9] dark:bg-[#162033] text-[#1E293B] dark:text-[#E2E8F0] uppercase">
                 <tr>
                   <th className="px-3 py-2">Username</th>
                   <th className="px-3 py-2">Full Name</th>
@@ -765,7 +765,7 @@ export function SettingsPage({
                             },
                           }))
                         }
-                        className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 uppercase font-semibold text-indigo-500"
+                        className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] uppercase font-semibold text-indigo-500"
                       >
                         <option value="admin">Admin</option>
                         <option value="operator">Operator</option>

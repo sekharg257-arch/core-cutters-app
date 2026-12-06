@@ -62,7 +62,7 @@ export function AnalyticsPage({ history }: { history: TelemetryPacket[] }) {
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
         <div>
           <h2 className="text-base font-bold">Time-Series Telemetry &amp; Hardware Packet Inspector</h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">
             Verified real-hardware packets ingested from ESP32 nodes &amp; Raspberry Pi 5 gateways.
             {loadingRange ? " Loading downsampled history..." : ""}
           </p>
@@ -73,7 +73,7 @@ export function AnalyticsPage({ history }: { history: TelemetryPacket[] }) {
             aria-label="Timeframe and downsampling"
             value={rangePreset}
             onChange={(e) => setRangePreset(e.target.value as RangePreset)}
-            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E293B] text-xs"
           >
             {Object.entries(RANGE_OPTIONS).map(([key, opt]) => (
               <option key={key} value={key}>
@@ -84,7 +84,7 @@ export function AnalyticsPage({ history }: { history: TelemetryPacket[] }) {
           <select
             value={nodeFilter}
             onChange={(e) => setNodeFilter(e.target.value as "all" | "node_1" | "node_2")}
-            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+            className="px-3 py-1.5 rounded-lg border border-[#94A3B8] dark:border-slate-500 bg-white dark:bg-[#1E293B] text-[#090D16] dark:text-white text-xs font-medium"
           >
             <option value="all">All Nodes</option>
             <option value="node_1">Node 1 Only</option>
@@ -92,16 +92,16 @@ export function AnalyticsPage({ history }: { history: TelemetryPacket[] }) {
           </select>
           <button
             onClick={() => api.downloadTelemetryCsv(nodeFilter, modeFilter)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FBBF24] hover:bg-[#F59E0B] text-[#090D16] text-xs font-bold"
           >
             <Download className="w-3.5 h-3.5" />
             Export CSV
           </button>
           <button
             onClick={() => api.downloadShiftReportPdf()}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-slate-600 bg-white dark:bg-[#162033] text-[#090D16] dark:text-white hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold"
           >
-            <Download className="w-3.5 h-3.5 text-rose-500" />
+            <Download className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
             PDF Shift Report
           </button>
         </div>
@@ -109,13 +109,13 @@ export function AnalyticsPage({ history }: { history: TelemetryPacket[] }) {
 
       <TelemetryCharts history={filtered} />
 
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm">
-        <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-bold">
+      <div className="royal-card overflow-hidden">
+        <div className="px-5 py-3 border-b border-[#CBD5E1] dark:border-slate-700 text-sm font-bold text-[#090D16] dark:text-white">
           Recent Telemetry Packets ({recentRows.length})
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-100 dark:bg-slate-950 text-slate-500 uppercase">
+            <thead className="bg-[#F1F5F9] dark:bg-[#162033] text-[#1E293B] dark:text-[#E2E8F0] uppercase font-bold">
               <tr>
                 <th className="px-4 py-2.5">Time</th>
                 <th className="px-4 py-2.5">Node</th>
@@ -125,30 +125,30 @@ export function AnalyticsPage({ history }: { history: TelemetryPacket[] }) {
                 <th className="px-4 py-2.5">Summary</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+            <tbody className="divide-y divide-[#CBD5E1] dark:divide-slate-700">
               {recentRows.map((row) => (
-                <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                  <td className="px-4 py-2.5 font-mono whitespace-nowrap">
+                <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-[#162033]">
+                  <td className="px-4 py-2.5 font-mono whitespace-nowrap text-[#334155] dark:text-[#CBD5E1]">
                     {new Date(row.timestamp).toLocaleTimeString()}
                   </td>
-                  <td className="px-4 py-2.5 font-semibold">{row.node_id}</td>
+                  <td className="px-4 py-2.5 font-semibold text-[#090D16] dark:text-white">{row.node_id}</td>
                   <td className="px-4 py-2.5">
-                    <span className="text-emerald-500 font-medium">LIVE HARDWARE</span>
+                    <span className="text-emerald-800 dark:text-[#6EE7B7] font-semibold">LIVE HARDWARE</span>
                   </td>
                   <td className="px-4 py-2.5">
                     <RiskBadge level={row.risk_level} />
                   </td>
-                  <td className="px-4 py-2.5 font-mono">
+                  <td className="px-4 py-2.5 font-mono font-bold text-[#090D16] dark:text-white">
                     {row.anomaly_score !== null ? row.anomaly_score.toFixed(1) : "N/A"}
                   </td>
-                  <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300">
+                  <td className="px-4 py-2.5 text-[#1E293B] dark:text-[#E2E8F0]">
                     {row.explainability.summary}
                   </td>
                 </tr>
               ))}
               {recentRows.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-6 text-center text-[#334155] dark:text-[#CBD5E1]">
                     No packets match the selected filters.
                   </td>
                 </tr>

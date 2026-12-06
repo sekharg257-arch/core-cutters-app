@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Box, Network, Route as RouteIcon } from "lucide-react";
 import { api } from "../api/client";
+import { useTheme } from "../context/ThemeContext";
 import type { RiskLevel, TelemetryPacket } from "../types";
 import { MineTunnel3D, type SpatialGraphEdge, type SpatialGraphNode } from "./MineTunnel3D";
 
@@ -18,6 +19,7 @@ export function MineMapPanel({
   node1: TelemetryPacket | null;
   node2: TelemetryPacket | null;
 }) {
+  const { dark } = useTheme();
   const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
   const [focusedNode, setFocusedNode] = useState<"node_1" | "node_2">("node_1");
   const [routeInfo, setRouteInfo] = useState<{
@@ -58,31 +60,31 @@ export function MineMapPanel({
   }, [r1, r2]);
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+    <div className="royal-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2">
-          <Network className="w-4 h-4 text-indigo-500" />
-          <h3 className="text-sm font-bold">Live Underground Mine Topology & Spatial Link</h3>
+          <Network className="w-4 h-4 text-violet-700 dark:text-[#C4B5FD]" />
+          <h3 className="text-sm font-bold text-[#090D16] dark:text-white">Live Underground Mine Topology &amp; Spatial Link</h3>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {cross && (
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-500 border border-rose-500/30">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-950 border border-rose-600 dark:bg-[#881337]/95 dark:text-white dark:border-[#F43F5E]">
               MINE-WIDE CORRELATED EVENT ACTIVE
             </span>
           )}
           {wearableElevated && (
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/40">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-950 border border-amber-600 dark:bg-[#78350F]/90 dark:text-[#FEF08A] dark:border-[#F59E0B]">
               HRI WEARABLE SOS / VITALS ALERT
             </span>
           )}
-          <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 overflow-hidden text-xs">
+          <div className="inline-flex rounded-lg border border-[#CBD5E1] dark:border-slate-600 overflow-hidden text-xs">
             <button
               type="button"
               onClick={() => setViewMode("2d")}
               className={`royal-btn px-2.5 py-1 font-semibold ${
                 viewMode === "2d"
-                  ? "bg-gradient-to-r from-violet-600 to-amber-500 text-white"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1E293B]"
+                  ? "bg-[#FBBF24] text-[#090D16] font-bold"
+                  : "bg-white dark:bg-[#162033] text-[#1E293B] dark:text-[#E2E8F0] hover:bg-slate-100 dark:hover:bg-slate-700"
               }`}
             >
               2D Cross-Section
@@ -92,8 +94,8 @@ export function MineMapPanel({
               onClick={() => setViewMode("3d")}
               className={`royal-btn flex items-center gap-1 px-2.5 py-1 font-semibold ${
                 viewMode === "3d"
-                  ? "bg-gradient-to-r from-violet-600 to-amber-500 text-white"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1E293B]"
+                  ? "bg-[#FBBF24] text-[#090D16] font-bold"
+                  : "bg-white dark:bg-[#162033] text-[#1E293B] dark:text-[#E2E8F0] hover:bg-slate-100 dark:hover:bg-slate-700"
               }`}
             >
               <Box className="w-3 h-3" /> 3D Digital Twin
@@ -103,17 +105,17 @@ export function MineMapPanel({
       </div>
 
       {routeInfo && (
-        <div className="mb-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="mb-3 rounded-lg border border-emerald-600 dark:border-[#10B981] bg-emerald-50 dark:bg-[#064E3B]/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
-            <RouteIcon className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+            <RouteIcon className="w-4 h-4 text-emerald-700 dark:text-[#6EE7B7] shrink-0" />
+            <span className="font-semibold text-emerald-950 dark:text-[#A7F3D0]">
               Safest Egress Route ({routeInfo.total_distance_m}m):
             </span>
-            <span className="font-mono text-slate-700 dark:text-slate-200">
+            <span className="font-mono font-bold text-[#090D16] dark:text-white">
               {routeInfo.path.join(" -> ")}
             </span>
           </div>
-          <span className="text-[11px] text-slate-600 dark:text-slate-300">
+          <span className="text-[11px] text-[#1E293B] dark:text-[#E2E8F0]">
             {routeInfo.guidance}
           </span>
         </div>
@@ -138,16 +140,17 @@ export function MineMapPanel({
             width="728"
             height="172"
             rx="14"
-            fill="currentColor"
-            className="text-slate-100 dark:text-[#070B19]"
-            stroke="#334155"
+            fill={dark ? "#060A14" : "#F8FAFC"}
+            stroke={dark ? "#475569" : "#94A3B8"}
             strokeWidth="1.5"
           />
-          <line x1="16" y1="62" x2="744" y2="62" stroke="#475569" strokeWidth="1" strokeDasharray="4 4" />
-          <text x="30" y="34" className="fill-amber-500 text-[9px] font-bold uppercase tracking-wider">
+          <line x1="16" y1="62" x2="744" y2="62" stroke={dark ? "#475569" : "#94A3B8"} strokeWidth="1" strokeDasharray="4 4" />
+          <rect x="24" y="22" width="198" height="16" rx="4" fill={dark ? "#0F172A" : "#FFFFFF"} stroke={dark ? "#475569" : "#CBD5E1"} strokeWidth="0.75" />
+          <text x="30" y="33" fill={dark ? "#FDE68A" : "#92400E"} className="text-[9px] font-bold uppercase tracking-wider">
             Surface Shaft Horizon (Elev. 0m)
           </text>
-          <text x="30" y="78" className="fill-violet-400 text-[9px] font-bold uppercase tracking-wider">
+          <rect x="24" y="67" width="246" height="16" rx="4" fill={dark ? "#0F172A" : "#FFFFFF"} stroke={dark ? "#475569" : "#CBD5E1"} strokeWidth="0.75" />
+          <text x="30" y="78" fill={dark ? "#C4B5FD" : "#5B21B6"} className="text-[9px] font-bold uppercase tracking-wider">
             Underground Roof Support Gallery (-120m)
           </text>
 
@@ -205,13 +208,14 @@ export function MineMapPanel({
               stroke={focusedNode === "node_1" ? "#FBBF24" : c1}
               strokeWidth={focusedNode === "node_1" ? "3" : "2"}
             />
-            <text textAnchor="middle" y="-6" className="fill-slate-900 dark:fill-slate-100 text-[11px] font-bold">
+            <text textAnchor="middle" y="-6" fill={dark ? "#F8FAFC" : "#090D16"} className="text-[11px] font-bold">
               NODE 1
             </text>
             <text textAnchor="middle" y="8" fill={c1} className="text-[10px] font-bold">
               {r1}
             </text>
-            <text textAnchor="middle" y="50" className="fill-slate-500 dark:fill-slate-400 text-[10px] font-medium">
+            <rect x="-72" y="39" width="144" height="16" rx="4" fill={dark ? "#0F172A" : "#FFFFFF"} />
+            <text textAnchor="middle" y="50" fill={dark ? "#E2E8F0" : "#1E293B"} className="text-[10px] font-semibold">
               Surface Shaft (9 Sensors)
             </text>
           </g>
@@ -224,18 +228,18 @@ export function MineMapPanel({
               width="156"
               height="64"
               rx="10"
-              fill="#8B5CF6"
-              fillOpacity="0.14"
+              fill={dark ? "#162033" : "#FFFFFF"}
               stroke="#F59E0B"
               strokeWidth="1.75"
             />
-            <text textAnchor="middle" y="-6" className="fill-slate-900 dark:fill-slate-100 text-[11px] font-bold">
+            <text textAnchor="middle" y="-6" fill={dark ? "#F8FAFC" : "#090D16"} className="text-[11px] font-bold">
               RASPBERRY PI 5 GATEWAY
             </text>
-            <text textAnchor="middle" y="10" className="fill-amber-400 text-[10px] font-semibold">
+            <text textAnchor="middle" y="10" fill={dark ? "#FDE68A" : "#92400E"} className="text-[10px] font-semibold">
               LoRa TDMA + WAL + Hybrid ML
             </text>
-            <text textAnchor="middle" y="50" className="fill-slate-500 dark:fill-slate-400 text-[10px]">
+            <rect x="-76" y="39" width="152" height="16" rx="4" fill={dark ? "#0F172A" : "#FFFFFF"} />
+            <text textAnchor="middle" y="50" fill={dark ? "#E2E8F0" : "#1E293B"} className="text-[10px] font-semibold">
               Central Gateway &amp; WebSocket
             </text>
           </g>
@@ -255,13 +259,14 @@ export function MineMapPanel({
               stroke={focusedNode === "node_2" ? "#FBBF24" : c2}
               strokeWidth={focusedNode === "node_2" ? "3" : "2"}
             />
-            <text textAnchor="middle" y="-5" className="fill-slate-900 dark:fill-slate-100 text-[11px] font-bold">
+            <text textAnchor="middle" y="-5" fill={dark ? "#F8FAFC" : "#090D16"} className="text-[11px] font-bold">
               NODE 2
             </text>
             <text textAnchor="middle" y="9" fill={c2} className="text-[10px] font-bold">
               {r2}
             </text>
-            <text textAnchor="middle" y="48" className="fill-slate-500 dark:fill-slate-400 text-[10px] font-medium">
+            <rect x="-86" y="37" width="172" height="16" rx="4" fill={dark ? "#0F172A" : "#FFFFFF"} />
+            <text textAnchor="middle" y="48" fill={dark ? "#E2E8F0" : "#1E293B"} className="text-[10px] font-semibold">
               Underground Roof (DHT11 OFFLINE)
             </text>
           </g>
@@ -269,11 +274,11 @@ export function MineMapPanel({
           {/* Scalable Node N */}
           <line x1="622" y1="108" x2="672" y2="108" stroke="#8B5CF6" strokeWidth="2" strokeDasharray="4 4" />
           <g transform="translate(698, 108)">
-            <circle r="24" fill="#8B5CF6" fillOpacity="0.12" stroke="#8B5CF6" strokeWidth="1.75" strokeDasharray="4 3" />
-            <text textAnchor="middle" y="-2" className="fill-violet-300 text-[10px] font-bold">
+            <circle r="24" fill={dark ? "#162033" : "#FFFFFF"} stroke="#8B5CF6" strokeWidth="1.75" strokeDasharray="4 3" />
+            <text textAnchor="middle" y="-2" fill={dark ? "#C4B5FD" : "#5B21B6"} className="text-[10px] font-bold">
               NODE N
             </text>
-            <text textAnchor="middle" y="10" className="fill-slate-400 text-[8px]">
+            <text textAnchor="middle" y="10" fill={dark ? "#E2E8F0" : "#334155"} className="text-[8px] font-semibold">
               LoRa 433MHz
             </text>
           </g>
@@ -291,9 +296,9 @@ export function MineMapPanel({
           ].map((stage, idx) => (
             <div
               key={stage}
-              className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700/80 bg-slate-50 dark:bg-[#070B19] text-center text-slate-700 dark:text-slate-300"
+              className="px-2 py-1.5 rounded border border-[#CBD5E1] dark:border-slate-600 bg-[#F1F5F9] dark:bg-[#162033] text-center text-[#090D16] dark:text-[#E2E8F0]"
             >
-              <span className={idx === 4 ? "text-amber-400" : idx === 5 ? "text-emerald-400" : ""}>
+              <span className={idx === 4 ? "text-amber-800 dark:text-[#FEF08A] font-bold" : idx === 5 ? "text-emerald-800 dark:text-[#6EE7B7] font-bold" : ""}>
                 {stage}
               </span>
             </div>
@@ -301,11 +306,11 @@ export function MineMapPanel({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg royal-surface-elevated text-xs">
-          <span className="font-semibold text-amber-500 dark:text-amber-300">
+          <span className="font-semibold text-amber-800 dark:text-[#FEF08A]">
             Selected Cross-Section Node:{" "}
             {focusedNode === "node_1" ? "Node 1 — Surface Shaft" : "Node 2 — Underground Roof Support"}
           </span>
-          <span className="font-mono text-slate-600 dark:text-slate-300 tabular-nums">
+          <span className="font-mono text-[#090D16] dark:text-[#F8FAFC] tabular-nums font-medium">
             {focusedNode === "node_1"
               ? `MQ-4: ${node1?.readings.mq4_adc ?? "—"} ADC • Dist: ${node1?.readings.distance_cm ?? "—"} cm • Score: ${node1?.anomaly_score?.toFixed(1) ?? "—"}`
               : `MQ-2: ${node2?.readings.mq2_adc ?? "—"} ADC • DHT11: SENSOR_OFFLINE • Score: ${node2?.anomaly_score?.toFixed(1) ?? "—"}`}

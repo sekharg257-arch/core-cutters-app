@@ -6,9 +6,9 @@ export default {
     extend: {
       colors: {
         royal: {
-          canvas: "#070B19",
+          canvas: "#060A14",
           surface: "#0F172A",
-          elevated: "#1E293B",
+          elevated: "#162033",
           gold: "#F59E0B",
           goldBright: "#FBBF24",
           amethyst: "#8B5CF6",

@@ -339,7 +339,7 @@ export function MineTunnel3D({
       </div>
 
       {activeNode && (
-        <div className="text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2 px-1">
+        <div className="text-xs text-[#334155] dark:text-[#CBD5E1] flex flex-wrap items-center justify-between gap-2 px-1">
           <span>
             Selected: <strong className="text-slate-800 dark:text-slate-200">{activeNode.label}</strong> · Depth{" "}
             <code>{activeNode.z}m</code> · Risk <strong>{activeNode.risk_level}</strong>

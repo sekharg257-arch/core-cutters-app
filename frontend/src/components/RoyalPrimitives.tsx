@@ -173,7 +173,7 @@ export function RoyalEmptyState({
         />
       </svg>
       <div className="text-sm font-bold text-slate-800 dark:text-slate-100">{title}</div>
-      <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md">{subtitle}</p>
+      <p className="text-xs text-[#334155] dark:text-[#E2E8F0] max-w-md">{subtitle}</p>
       {action}
     </div>
   );
