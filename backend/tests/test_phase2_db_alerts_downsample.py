@@ -10,11 +10,27 @@ from tests.conftest import login_as
 
 
 def test_database_url_portability_and_psycopg_driver():
+    s_default = Settings(_env_file=None)
+    assert s_default.database_url is None
+    assert s_default.supabase_url is None
+    assert s_default.supabase_publishable_key is None
+    assert s_default.supabase_secret_key is None
+    assert s_default.supabase_jwks_url is None
+
     s_empty = Settings(database_url="")
     assert s_empty.resolved_database_url() == "sqlite:///./core_cutters.db"
 
     s_pg_legacy = Settings(database_url="postgres://user:pass@db.example.com:5432/core")
     assert s_pg_legacy.resolved_database_url() == "postgresql+psycopg://user:pass@db.example.com:5432/core"
+
+    s_supabase_pooler = Settings(
+        _env_file=None,
+        database_url="postgres://postgres.projref:secret@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require",
+    )
+    assert (
+        s_supabase_pooler.resolved_database_url()
+        == "postgresql+psycopg://postgres.projref:secret@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require"
+    )
 
     s_pg = Settings(database_url="postgresql://user:pass@db.example.com:5432/core")
     assert s_pg.resolved_database_url() == "postgresql+psycopg://user:pass@db.example.com:5432/core"

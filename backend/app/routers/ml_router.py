@@ -175,7 +175,6 @@ def retrain_rf_with_feedback(
     }
 
     if swapped:
-        ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
         bundle = {
             "trees": trees,
             "feature_names": list(RF_FEATURES),
@@ -185,8 +184,15 @@ def retrain_rf_with_feedback(
             "model_version": "3.0.0",
             "trainer_backend": backend_used,
         }
-        joblib.dump(bundle, ARTIFACTS_DIR / "rf_mine_model.joblib", compress=3)
-        (ARTIFACTS_DIR / "model_metrics.json").write_text(json.dumps(new_metrics, indent=2), encoding="utf-8")
+        try:
+            ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
+            joblib.dump(bundle, ARTIFACTS_DIR / "rf_mine_model.joblib", compress=3)
+            (ARTIFACTS_DIR / "model_metrics.json").write_text(json.dumps(new_metrics, indent=2), encoding="utf-8")
+        except OSError:
+            tmp_dir = Path("/tmp/core_cutters_artifacts")
+            tmp_dir.mkdir(parents=True, exist_ok=True)
+            joblib.dump(bundle, tmp_dir / "rf_mine_model.joblib", compress=3)
+            (tmp_dir / "model_metrics.json").write_text(json.dumps(new_metrics, indent=2), encoding="utf-8")
         _load_rf_bundle.cache_clear()
         get_model_metrics.cache_clear()
 

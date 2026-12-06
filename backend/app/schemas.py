@@ -2,8 +2,19 @@
 
 from datetime import datetime, timezone
 import math
+import re
 from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def sanitize_clean_text(value: str | None) -> str | None:
+    """Strip ASCII control characters and outer whitespace from user-entered text."""
+    if value is None:
+        return None
+    return _CONTROL_CHARS_RE.sub("", value).strip()
 
 
 RoleType = Literal["admin", "operator", "viewer"]
@@ -108,6 +119,11 @@ class SiteCreateRequest(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     location: str = Field(min_length=2, max_length=160)
     description: str = Field(default="", max_length=500)
+
+    @field_validator("name", "location", "description", mode="before")
+    @classmethod
+    def _clean_site_fields(cls, v: Any) -> Any:
+        return sanitize_clean_text(v) if isinstance(v, str) else v
 
 
 class SiteOut(BaseModel):
@@ -294,6 +310,11 @@ class AlertAcknowledgeRequest(BaseModel):
     status: Literal["ACKNOWLEDGED", "RESOLVED"]
     resolution_note: str | None = Field(default=None, max_length=500)
 
+    @field_validator("resolution_note", mode="before")
+    @classmethod
+    def _clean_note(cls, v: Any) -> Any:
+        return sanitize_clean_text(v) if isinstance(v, str) else v
+
 
 class AlertOut(BaseModel):
     id: int
@@ -315,6 +336,11 @@ class AlertOut(BaseModel):
 class AlertFeedbackRequest(BaseModel):
     label: Literal["CONFIRMED_HAZARD", "FALSE_ALARM"]
     notes: str = Field(default="", max_length=500)
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _clean_feedback_notes(cls, v: Any) -> Any:
+        return sanitize_clean_text(v) if isinstance(v, str) else v
 
 
 class AlertFeedbackOut(BaseModel):

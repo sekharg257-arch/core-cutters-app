@@ -11,13 +11,18 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 import httpx
 
-from ..config import get_settings
+from ..config import get_settings, is_serverless_readonly
 from ..models import User
 from ..security import get_current_user
 
 router = APIRouter(prefix="/api/v1/environment", tags=["Surface Weather & Environment"])
 
 CACHE_PATH = Path(__file__).resolve().parent.parent / "artifacts" / "surface_weather_cache.json"
+SERVERLESS_CACHE_PATH = Path("/tmp/surface_weather_cache.json")
+
+
+def _active_cache_write_path() -> Path:
+    return SERVERLESS_CACHE_PATH if is_serverless_readonly() else CACHE_PATH
 _MEMORY_CACHE: dict[str, Any] | None = None
 _TTL_CACHE: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
 _ENV_CACHE_TTL_SECONDS = 420.0  # 7-minute cache window
@@ -67,13 +72,14 @@ def _load_cached_fallback(lat: float, lon: float) -> dict[str, Any]:
     global _MEMORY_CACHE
     if _MEMORY_CACHE is not None:
         return dict(_MEMORY_CACHE)
-    if CACHE_PATH.is_file():
-        try:
-            data = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and "surface_pressure_hpa" in data:
-                return data
-        except Exception:
-            pass
+    for candidate in (SERVERLESS_CACHE_PATH, CACHE_PATH):
+        if candidate.is_file():
+            try:
+                data = json.loads(candidate.read_text(encoding="utf-8"))
+                if isinstance(data, dict) and "surface_pressure_hpa" in data:
+                    return data
+            except Exception:
+                pass
     corr = _correlate_methane_risk(1009.4, 0.0, _DEFAULT_BASELINE_HPA)
     return {
         "source": "offline_cached_baseline",
@@ -142,8 +148,9 @@ async def get_surface_weather(
         }
         _MEMORY_CACHE = dict(result)
         try:
-            CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
-            CACHE_PATH.write_text(json.dumps(result, indent=2), encoding="utf-8")
+            write_path = _active_cache_write_path()
+            write_path.parent.mkdir(parents=True, exist_ok=True)
+            write_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
         except Exception:
             pass
         return result

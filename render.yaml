@@ -16,9 +16,19 @@ services:
       - key: ENVIRONMENT
         value: production
       - key: DATABASE_URL
+        # Uses managed Render Postgres (`core-cutters-db`); to use Supabase instead, replace
+        # with the IPv4 Pooler URI (`postgresql://...?sslmode=require`, not direct IPv6).
         fromDatabase:
           name: core-cutters-db
           property: connectionString
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_JWKS_URL
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: DEVICE_API_KEY
@@ -48,4 +58,10 @@ services:
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: ALERT_WEBHOOK_URL
+        sync: false
+      - key: ALERT_WEBHOOK_SECRET
+        sync: false
+      - key: N8N_ENCRYPTION_KEY
         sync: false

@@ -3,18 +3,21 @@
 from datetime import datetime, timezone
 import asyncio
 from contextlib import asynccontextmanager
+import logging
 from pathlib import Path
+import threading
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from .config import Settings, get_settings
+from .config import Settings, get_settings, is_serverless_readonly
 from .database import Base, SessionLocal, engine, get_db
 from .migrations import run_schema_migrations
 from .models import User, WsTicket
@@ -39,28 +42,43 @@ from .routers.auth import issue_ws_ticket
 from .schemas import WsTicketOut
 from .security import get_current_user, hash_reset_token
 
+logger = logging.getLogger("core_cutters.app")
 settings = get_settings()
+_INIT_LOCK = threading.Lock()
+_INITIALIZED_ENGINE_ID: int | None = None
+
+
+def _initialize_runtime_state(cfg: Settings) -> None:
+    """Validate configuration, initialize DB schema, and seed baseline records idempotently."""
+    global _INITIALIZED_ENGINE_ID
+    with _INIT_LOCK:
+        cfg.validate_runtime_configuration()
+        Base.metadata.create_all(bind=engine)
+        run_schema_migrations(engine)
+        is_prod = cfg.environment.lower() == "production"
+        db = SessionLocal()
+        try:
+            seed_database(
+                db,
+                seed_sim_baseline=cfg.sim_enabled_on_start,
+                seed_demo_users=not is_prod,
+                bootstrap_admin=cfg.bootstrap_admin_credentials(),
+            )
+        except OSError as exc:
+            if not is_serverless_readonly():
+                raise
+            logger.warning("Serverless readonly fallback during startup seed: %s", exc)
+        finally:
+            db.close()
+        _INITIALIZED_ENGINE_ID = id(engine)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    settings.validate_runtime_configuration()
-    Base.metadata.create_all(bind=engine)
-    run_schema_migrations(engine)
-    is_prod = settings.environment.lower() == "production"
-    db = SessionLocal()
-    try:
-        seed_database(
-            db,
-            seed_sim_baseline=settings.sim_enabled_on_start,
-            seed_demo_users=not is_prod,
-            bootstrap_admin=settings.bootstrap_admin_credentials(),
-        )
-    finally:
-        db.close()
+    _initialize_runtime_state(settings)
 
     sim_task = None
-    if settings.sim_enabled_on_start:
+    if settings.sim_enabled_on_start and not is_serverless_readonly():
         sim_task = asyncio.create_task(run_simulator_loop(SessionLocal))
     try:
         yield
@@ -79,10 +97,16 @@ def create_app(runtime_settings: Settings | None = None) -> FastAPI:
     application = FastAPI(
         title=cfg.app_name,
         version="2.1.0",
+        debug=False,
         lifespan=lifespan,
         docs_url=None if is_prod else "/docs",
         redoc_url=None if is_prod else "/redoc",
         openapi_url=None if is_prod else "/openapi.json",
+    )
+
+    application.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=cfg.trusted_host_list(),
     )
 
     application.add_middleware(
@@ -92,6 +116,23 @@ def create_app(runtime_settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-Device-Key", "X-Gateway-Key"],
     )
+
+    @application.middleware("http")
+    async def security_and_serverless_init_middleware(request: Request, call_next):
+        if _INITIALIZED_ENGINE_ID != id(engine):
+            try:
+                _initialize_runtime_state(cfg)
+            except Exception as exc:
+                logger.warning("Lazy serverless init check failed: %s", exc)
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+        forwarded_proto = request.headers.get("x-forwarded-proto", "").lower()
+        if request.url.scheme == "https" or forwarded_proto == "https":
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return response
 
     @application.exception_handler(HTTPException)
     async def http_exception_handler(_: Request, exc: HTTPException):
@@ -130,6 +171,18 @@ def create_app(runtime_settings: Settings | None = None) -> FastAPI:
                 "detail": str(exc),
                 "error": str(exc),
                 "code": "VALUE_ERROR",
+            },
+        )
+
+    @application.exception_handler(Exception)
+    async def unhandled_exception_handler(_: Request, exc: Exception):
+        logger.exception("Unhandled application error: %s", type(exc).__name__)
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={
+                "detail": "Internal server error.",
+                "error": "Internal server error.",
+                "code": "INTERNAL_ERROR",
             },
         )
 

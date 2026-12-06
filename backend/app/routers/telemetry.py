@@ -17,7 +17,7 @@ from ..notifier import dispatch_webhook, get_webhook_config
 from ..pipeline import (
     _primary_metric_key,
     compute_digital_tag_board,
-    enrich_alert_with_ai_diagnosis,
+    dispatch_record_notifications,
     process_telemetry_packet,
     record_audit,
     serialize_alert,
@@ -88,21 +88,13 @@ async def ingest_hardware_telemetry(
     )
     out = serialize_telemetry(record)
     await ws_manager.broadcast({"type": "telemetry", "data": out}, org_id=record.org_id)
-    if alert is not None:
-        await ws_manager.broadcast({"type": "alert", "data": serialize_alert(alert)}, org_id=record.org_id)
-        wh_cfg = get_webhook_config(db, org_id=record.org_id)
-        await dispatch_webhook(
-            wh_cfg,
-            title=alert.title,
-            message=alert.message,
-            severity=alert.severity,
-            node_id=alert.node_id,
-            is_simulated=alert.is_simulated,
-            org_id=record.org_id,
-            metric_key=_primary_metric_key(out.get("explainability", {})),
-            db=db,
-        )
-        await enrich_alert_with_ai_diagnosis(db, record, alert)
+    await dispatch_record_notifications(
+        db,
+        record,
+        alert=alert,
+        readings=ingest_readings,
+        explainability=out.get("explainability", {}),
+    )
     return out
 
 

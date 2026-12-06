@@ -1,0 +1,119 @@
+{
+  "name": "CORE CUTTERS Emergency Hazard & SOS Escalation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "core-cutters-alert",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": false },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.severity }}",
+                    "rightValue": "CRITICAL",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "CRITICAL"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.severity }}",
+                    "rightValue": "WARNING",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "WARNING"
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra" }
+      },
+      "id": "severity-switch",
+      "name": "Severity Switch",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=[{{ $json.body.severity }}] {{ $json.body.event_type }} on {{ $json.body.node_id }}\nWorker: {{ $json.body.worker_id || 'Tunnel Node' }}\nRisk Score: {{ $json.body.risk_score }}\nAction: {{ $json.body.recommended_action }}\n{{ $json.body.message }}"
+      },
+      "id": "telegram-emergency",
+      "name": "Telegram Emergency Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [760, 180]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.GMAIL_SENDER }}",
+        "toEmail": "={{ $env.ADMIN_ALERT_GMAIL }}",
+        "subject": "=[CORE CUTTERS {{ $json.body.severity }}] {{ $json.body.node_id }} — {{ $json.body.event_type }}",
+        "text": "=Severity: {{ $json.body.severity }}\nNode: {{ $json.body.node_id }}\nWorker: {{ $json.body.worker_id || 'N/A' }}\nRisk Score: {{ $json.body.risk_score }}\nRecommended Action: {{ $json.body.recommended_action }}\nTimestamp: {{ $json.body.timestamp }}\n\nDetails:\n{{ $json.body.message }}"
+      },
+      "id": "email-alert",
+      "name": "Email Alert Dispatch",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [760, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body || $input.first().json;\nreturn [{ json: { logged_at: new Date().toISOString(), event_type: b.event_type, severity: b.severity, node_id: b.node_id, risk_score: b.risk_score, recommended_action: b.recommended_action } }];"
+      },
+      "id": "incident-log",
+      "name": "Incident Log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [760, 460]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [{ "node": "Severity Switch", "type": "main", "index": 0 }]
+      ]
+    },
+    "Severity Switch": {
+      "main": [
+        [
+          { "node": "Telegram Emergency Alert", "type": "main", "index": 0 },
+          { "node": "Email Alert Dispatch", "type": "main", "index": 0 },
+          { "node": "Incident Log", "type": "main", "index": 0 }
+        ],
+        [
+          { "node": "Incident Log", "type": "main", "index": 0 }
+        ],
+        [
+          { "node": "Incident Log", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "tags": [{ "name": "core-cutters" }]
+}

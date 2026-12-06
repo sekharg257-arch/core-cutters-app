@@ -846,6 +846,83 @@ async def enrich_alert_with_ai_diagnosis(
     )
 
 
+async def dispatch_record_notifications(
+    db: Session,
+    record: TelemetryRecord,
+    *,
+    alert: AlertRecord | None = None,
+    readings: dict[str, Any] | None = None,
+    explainability: dict[str, Any] | None = None,
+) -> None:
+    """Broadcast alerts and forward structured JSON context to configured webhooks (e.g. n8n)."""
+    parsed_readings = readings if readings is not None else json.loads(record.readings_json or "{}")
+    parsed_explain = explainability if explainability is not None else json.loads(record.explainability_json or "{}")
+    sos_active = bool(parsed_readings.get("sos_pressed"))
+    fall_active = bool(parsed_readings.get("fall_detected"))
+    should_notify = alert is not None or sos_active or fall_active or record.risk_level in ("WARNING", "CRITICAL")
+    if not should_notify:
+        return
+
+    hri = parsed_explain.get("hri_worker_assessment") or {}
+    precursor = parsed_explain.get("precursor_dynamics") or {}
+    if sos_active:
+        event_type = "SOS_EMERGENCY"
+    elif fall_active:
+        event_type = "FALL_DETECTED"
+    elif alert is not None:
+        event_type = f"ALERT_{alert.severity}"
+    else:
+        event_type = f"RISK_{record.risk_level}"
+
+    severity = (
+        alert.severity
+        if alert is not None
+        else ("CRITICAL" if (sos_active or fall_active) else record.risk_level)
+    )
+    recommended = (
+        hri.get("recommended_hri_action")
+        or ("ACK_SOS_RESCUE_DISPATCHED" if sos_active else "EVACUATE_BUZZER" if severity == "CRITICAL" else "INSPECT_AND_VENTILATE")
+    )
+    context = {
+        "event_type": event_type,
+        "severity": severity,
+        "node_id": record.node_id,
+        "worker_id": hri.get("worker_id") or parsed_readings.get("worker_id"),
+        "risk_score": record.anomaly_score,
+        "precursor_dynamics": precursor,
+        "hri_worker_assessment": hri,
+        "recommended_action": recommended,
+        "timestamp": record.timestamp.isoformat() if record.timestamp else datetime.now(timezone.utc).isoformat(),
+    }
+    title = alert.title if alert is not None else f"{event_type} on {record.node_id}"
+    message = (
+        alert.message
+        if alert is not None
+        else f"Immediate HRI/hazard trigger ({event_type}) detected on {record.node_id} (score={record.anomaly_score})."
+    )
+
+    if alert is not None:
+        await ws_manager.broadcast(
+            {"type": "alert", "data": serialize_alert(alert)},
+            org_id=record.org_id,
+        )
+    wh_cfg = get_webhook_config(db, org_id=record.org_id)
+    await dispatch_webhook(
+        wh_cfg,
+        title=title,
+        message=message,
+        severity=severity,
+        node_id=record.node_id,
+        is_simulated=record.is_simulated,
+        org_id=record.org_id,
+        metric_key=_primary_metric_key(parsed_explain),
+        db=db,
+        context=context,
+    )
+    if alert is not None:
+        await enrich_alert_with_ai_diagnosis(db, record, alert)
+
+
 async def run_simulator_loop(session_factory) -> None:
     """Background task generating simulated packets while simulator.running is True."""
     while True:
@@ -875,23 +952,12 @@ async def run_simulator_loop(session_factory) -> None:
                         org_id=rec.org_id,
                     )
                     if alert is not None:
-                        await ws_manager.broadcast(
-                            {"type": "alert", "data": serialize_alert(alert)},
-                            org_id=rec.org_id,
+                        await dispatch_record_notifications(
+                            db,
+                            rec,
+                            alert=alert,
+                            readings=pkt["readings"],
                         )
-                        wh_cfg = get_webhook_config(db, org_id=rec.org_id)
-                        await dispatch_webhook(
-                            wh_cfg,
-                            title=alert.title,
-                            message=alert.message,
-                            severity=alert.severity,
-                            node_id=alert.node_id,
-                            is_simulated=alert.is_simulated,
-                            org_id=rec.org_id,
-                            metric_key=_primary_metric_key(json.loads(rec.explainability_json)),
-                            db=db,
-                        )
-                        await enrich_alert_with_ai_diagnosis(db, rec, alert)
             finally:
                 db.close()
         except asyncio.CancelledError:

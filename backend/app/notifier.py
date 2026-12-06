@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+from datetime import datetime, timezone
 from email.message import EmailMessage
 import html
 import json
@@ -40,11 +41,12 @@ def get_webhook_config(db: Session, org_id: int = 1) -> dict[str, Any]:
     row = db.query(SystemSetting).filter(SystemSetting.key == _setting_key(org_id, WEBHOOK_SETTING_KEY)).first()
     if row is None:
         settings = get_settings()
-        if org_id == 1 and settings.alert_webhook_url.strip():
+        env_url = (settings.alert_webhook_url or "").strip()
+        if org_id == 1 and env_url:
             return {
                 "enabled": True,
-                "url": settings.alert_webhook_url.strip(),
-                "format": settings.alert_webhook_format,
+                "url": env_url,
+                "format": settings.alert_webhook_format or "json",
                 "min_severity": settings.alert_webhook_min_severity,
             }
         return {"enabled": False, "url": "", "format": "ntfy", "min_severity": "WARNING"}
@@ -370,8 +372,12 @@ async def dispatch_telegram_alert(
     try:
         async with httpx.AsyncClient(timeout=6.0) as client:
             resp = await client.post(url, json={"chat_id": chat_id, "text": text})
+        if tg_configured:
+            await dispatch_telegram_alert(title, message, severity, node_id, is_simulated)
         return (200 <= resp.status_code < 300), f"HTTP {resp.status_code}"
     except Exception as exc:
+        if tg_configured:
+            await dispatch_telegram_alert(title, message, severity, node_id, is_simulated)
         return False, str(exc)
 
 
@@ -386,8 +392,9 @@ async def dispatch_webhook(
     metric_key: str = "ensemble",
     cooldown_seconds: int | None = None,
     db: Session | None = None,
+    context: dict[str, Any] | None = None,
 ) -> tuple[bool, str]:
-    """Send an alert notification across configured webhook, Telegram, and Gmail."""
+    """Send an alert notification across configured webhook (n8n/Slack/Discord/JSON), Telegram, and Gmail."""
     settings = get_settings()
     if db is not None and severity == "CRITICAL":
         await dispatch_critical_gmail(
@@ -400,12 +407,23 @@ async def dispatch_webhook(
             org_id=org_id,
         )
 
-    if not cfg.get("enabled") or not cfg.get("url"):
-        if settings.telegram_bot_token.strip() and settings.telegram_chat_id.strip():
+    eff_cfg = dict(cfg or {})
+    env_url = (settings.alert_webhook_url or "").strip()
+    if (not eff_cfg.get("url")) and org_id == 1 and env_url:
+        eff_cfg = {
+            "enabled": True,
+            "url": env_url,
+            "format": settings.alert_webhook_format or "json",
+            "min_severity": settings.alert_webhook_min_severity or "WARNING",
+        }
+
+    tg_configured = bool(settings.telegram_bot_token.strip() and settings.telegram_chat_id.strip())
+    if not eff_cfg.get("enabled") or not eff_cfg.get("url"):
+        if tg_configured:
             return await dispatch_telegram_alert(title, message, severity, node_id, is_simulated)
         return False, "Webhook disabled or URL empty"
 
-    min_sev = cfg.get("min_severity", "WARNING")
+    min_sev = eff_cfg.get("min_severity", "WARNING")
     if min_sev == "CRITICAL" and severity != "CRITICAL":
         return False, "Below configured min_severity"
 
@@ -422,29 +440,48 @@ async def dispatch_webhook(
             return False, f"Suppressed by {cd}s notification cooldown"
         _LAST_WEBHOOK_SENT[cache_key] = now_m
 
-    url = str(cfg["url"]).strip()
-    fmt = cfg.get("format", "ntfy")
+    url = str(eff_cfg["url"]).strip()
+    fmt = eff_cfg.get("format", "json")
+    secret = (settings.alert_webhook_secret or "").strip()
+    base_headers: dict[str, str] = {"X-Webhook-Secret": secret} if secret else {}
+    ctx = dict(context or {})
+    structured_payload = {
+        "event_type": ctx.get("event_type", f"HAZARD_{severity}"),
+        "severity": ctx.get("severity", severity),
+        "node_id": ctx.get("node_id", node_id),
+        "worker_id": ctx.get("worker_id"),
+        "risk_score": ctx.get("risk_score"),
+        "precursor_dynamics": ctx.get("precursor_dynamics", {}),
+        "hri_worker_assessment": ctx.get("hri_worker_assessment", {}),
+        "recommended_action": ctx.get("recommended_action", "INSPECT_NODE_AND_VERIFY"),
+        "timestamp": ctx.get("timestamp") or datetime.now(timezone.utc).isoformat(),
+        "title": title,
+        "message": message,
+        "is_simulated": is_simulated,
+    }
 
     try:
-        async with httpx.AsyncClient(timeout=6.0) as client:
+        async with httpx.AsyncClient(timeout=4.0) as client:
             if fmt == "ntfy":
                 priority = "5" if severity == "CRITICAL" else "4"
                 resp = await client.post(
                     url,
                     content=f"[{node_id}] {message}".encode("utf-8"),
                     headers={
+                        **base_headers,
                         "Title": title[:120],
                         "Priority": priority,
                         "Tags": "warning,rotating_light" if severity == "CRITICAL" else "warning",
                     },
                 )
             elif fmt == "discord":
-                resp = await client.post(url, json={"content": f"**{title}**\n{message}"})
+                resp = await client.post(url, headers=base_headers, json={"content": f"**{title}**\n{message}"})
             elif fmt == "slack":
-                resp = await client.post(url, json={"text": f"*{title}*\n{message}"})
+                resp = await client.post(url, headers=base_headers, json={"text": f"*{title}*\n{message}"})
             elif fmt == "teams":
                 resp = await client.post(
                     url,
+                    headers=base_headers,
                     json={
                         "@type": "MessageCard",
                         "@context": "https://schema.org/extensions",
@@ -455,16 +492,11 @@ async def dispatch_webhook(
                     },
                 )
             else:
-                resp = await client.post(
-                    url,
-                    json={
-                        "title": title,
-                        "message": message,
-                        "severity": severity,
-                        "node_id": node_id,
-                        "is_simulated": is_simulated,
-                    },
-                )
+                resp = await client.post(url, headers=base_headers, json=structured_payload)
+        if tg_configured:
+            await dispatch_telegram_alert(title, message, severity, node_id, is_simulated)
         return (200 <= resp.status_code < 300), f"HTTP {resp.status_code}"
     except Exception as exc:
+        if tg_configured:
+            await dispatch_telegram_alert(title, message, severity, node_id, is_simulated)
         return False, str(exc)

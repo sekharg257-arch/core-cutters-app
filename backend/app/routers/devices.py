@@ -23,6 +23,7 @@ from ..models import (
     User,
 )
 from ..pipeline import (
+    dispatch_record_notifications,
     process_telemetry_packet,
     queue_device_command,
     record_audit,
@@ -371,8 +372,10 @@ async def ingest_gateway_batch(
             duplicate_count += 1
             continue
 
+        is_dup = False
+        batch_alert = None
         try:
-            record, _ = process_telemetry_packet(
+            record, batch_alert = process_telemetry_packet(
                 db=db,
                 node_id=packet.node_id,
                 readings=readings,
@@ -387,6 +390,7 @@ async def ingest_gateway_batch(
             )
         except IntegrityError:
             db.rollback()
+            is_dup = True
             record = db.query(TelemetryRecord).filter(
                 TelemetryRecord.message_id == packet.message_id,
                 TelemetryRecord.org_id == gateway.org_id,
@@ -404,7 +408,16 @@ async def ingest_gateway_batch(
         ).first()
         if node is not None:
             node.last_seen_at = registration.last_seen_at
-        accepted.append(serialize_telemetry(record))
+        serialized = serialize_telemetry(record)
+        accepted.append(serialized)
+        if not is_dup:
+            await dispatch_record_notifications(
+                db,
+                record,
+                alert=batch_alert,
+                readings=readings,
+                explainability=serialized.get("explainability", {}),
+            )
 
     gateway.last_seen_at = datetime.now(timezone.utc)
     db.commit()

@@ -3,7 +3,7 @@
   "hybrid_model_name": "Hybrid RF + IsolationForest",
   "model_version": "3.0.0",
   "trainer_backend": "numpy_cart_fallback",
-  "trained_at": "2026-12-06T06:24:36.219937+00:00",
+  "trained_at": "2026-12-06T07:32:24.054986+00:00",
   "data_source": "synthetic_10ch_uci_calibrated_v3",
   "data_provenance": {
     "live_model_training_source": "synthetic_10ch_uci_calibrated_v3",

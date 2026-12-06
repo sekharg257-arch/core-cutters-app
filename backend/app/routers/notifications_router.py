@@ -1,5 +1,7 @@
 """Multi-channel notification management: Gmail alert recipients, test sends, and webhook tests."""
 
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Body, Depends
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -138,5 +140,16 @@ async def test_webhook_channel(
         node_id="system",
         is_simulated=False,
         org_id=current_user.org_id,
+        context={
+            "event_type": "WEBHOOK_TEST",
+            "severity": "WARNING",
+            "node_id": "system",
+            "worker_id": None,
+            "risk_score": 0.0,
+            "precursor_dynamics": {},
+            "hri_worker_assessment": {},
+            "recommended_action": "VERIFY_N8N_WORKFLOW",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        },
     )
     return {"delivered": ok, "detail": detail, "format": cfg.get("format", "ntfy")}

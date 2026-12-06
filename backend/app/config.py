@@ -1,10 +1,34 @@
 """Application configuration for CORE CUTTERS."""
 
 from functools import lru_cache
+import os
+from pathlib import Path
 import re
 import secrets
 from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def is_serverless_readonly() -> bool:
+    """Return True on Vercel / serverless platforms or when the working directory is read-only."""
+    if os.getenv("VERCEL") == "1" or os.getenv("VERCEL_ENV") is not None:
+        return True
+    try:
+        return not os.access(Path.cwd(), os.W_OK)
+    except OSError:
+        return True
+
+
+def normalize_database_url(database_url: str | None) -> str:
+    """Normalize empty, serverless SQLite, and legacy postgres:// URLs cleanly."""
+    url = (database_url or "").strip()
+    if not url or url == "sqlite:///./core_cutters.db":
+        return "sqlite:////tmp/core_cutters.db" if is_serverless_readonly() else "sqlite:///./core_cutters.db"
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://") :]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url[len("postgresql://") :]
+    return url
 
 
 class Settings(BaseSettings):
@@ -22,7 +46,13 @@ class Settings(BaseSettings):
         default="development",
         validation_alias=AliasChoices("environment", "ENV", "ENVIRONMENT"),
     )
-    database_url: str = "sqlite:///./core_cutters.db"
+    database_url: str | None = None
+
+    # Optional Supabase integration (leave unset for local SQLite or standalone Postgres)
+    supabase_url: str | None = None
+    supabase_publishable_key: str | None = None
+    supabase_secret_key: str | None = None
+    supabase_jwks_url: str | None = None
 
     # Security keys: generated dynamically if omitted in development.
     jwt_secret_key: str = Field(
@@ -37,15 +67,24 @@ class Settings(BaseSettings):
     bootstrap_admin_password: str = ""
     admin_initial_password: str = ""
 
-    # Comma-separated CORS origins (supports ALLOWED_ORIGINS or CORS_ORIGINS)
+    # Comma-separated CORS origins & trusted Host headers
     cors_origins: str = Field(
-        default="http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000",
+        default=(
+            "http://localhost:5173,http://127.0.0.1:5173,"
+            "http://localhost:8000,http://127.0.0.1:8000,"
+            "https://core-cutters-app.vercel.app"
+        ),
         validation_alias=AliasChoices("cors_origins", "ALLOWED_ORIGINS", "allowed_origins", "CORS_ORIGINS"),
     )
+    trusted_hosts: str = Field(
+        default="localhost,127.0.0.1,testserver,.vercel.app,.onrender.com",
+        validation_alias=AliasChoices("trusted_hosts", "TRUSTED_HOSTS"),
+    )
 
-    # Optional environment-level webhook & alert tuning
-    alert_webhook_url: str = ""
-    alert_webhook_format: str = "ntfy"
+    # Optional environment-level webhook (e.g. n8n / Slack / Discord) & alert tuning
+    alert_webhook_url: str | None = None
+    alert_webhook_secret: str | None = None
+    alert_webhook_format: str = "json"
     alert_webhook_min_severity: str = "WARNING"
     alert_cooldown_seconds: int = 60
     alert_hysteresis_frames: int = 2
@@ -137,15 +176,12 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
+    def trusted_host_list(self) -> list[str]:
+        hosts = [h.strip() for h in self.trusted_hosts.split(",") if h.strip()]
+        return hosts or ["localhost", "127.0.0.1", "testserver"]
+
     def resolved_database_url(self) -> str:
-        url = (self.database_url or "").strip()
-        if not url:
-            return "sqlite:///./core_cutters.db"
-        if url.startswith("postgres://"):
-            return "postgresql+psycopg://" + url[len("postgres://") :]
-        if url.startswith("postgresql://"):
-            return "postgresql+psycopg://" + url[len("postgresql://") :]
-        return url
+        return normalize_database_url(self.database_url)
 
 
 _DEV_EPHEMERAL_SECRET = secrets.token_urlsafe(32)
