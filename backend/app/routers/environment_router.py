@@ -90,12 +90,18 @@ def _load_cached_fallback(lat: float, lon: float) -> dict[str, Any]:
 
 
 @router.get("/surface-weather")
-async def get_surface_weather(_: User = Depends(get_current_user)):
+async def get_surface_weather(
+    lat: float | None = Query(default=None, ge=-90.0, le=90.0),
+    lon: float | None = Query(default=None, ge=-180.0, le=180.0),
+    _: User = Depends(get_current_user),
+):
     """Fetch live Open-Meteo barometric weather (keyless) with offline cache fallback."""
     global _MEMORY_CACHE
     settings = get_settings()
-    lat = settings.open_meteo_latitude
-    lon = settings.open_meteo_longitude
+    resolved_lat = settings.open_meteo_latitude if lat is None else lat
+    resolved_lon = settings.open_meteo_longitude if lon is None else lon
+    lat = resolved_lat
+    lon = resolved_lon
 
     prev_hpa = (
         float(_MEMORY_CACHE["surface_pressure_hpa"])

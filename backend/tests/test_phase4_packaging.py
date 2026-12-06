@@ -66,10 +66,43 @@ def test_production_packaging_files_and_dev_script():
     render_cfg = yaml.safe_load((APP_ROOT / "render.yaml").read_text(encoding="utf-8"))
     assert len(render_cfg["databases"]) == 1
     assert render_cfg["databases"][0]["name"] == "core-cutters-db"
-    env_map = {item["key"]: item for item in render_cfg["services"][0]["envVars"]}
+    svc = render_cfg["services"][0]
+    assert svc["runtime"] == "docker"
+    assert svc["healthCheckPath"] == "/health"
+    env_map = {item["key"]: item for item in svc["envVars"]}
     assert env_map["DATABASE_URL"]["fromDatabase"]["name"] == "core-cutters-db"
     assert env_map["SIM_ENABLED_ON_START"]["value"] == "false"
     assert env_map["ENVIRONMENT"]["value"] == "production"
+    assert env_map["JWT_SECRET"]["generateValue"] is True
+    assert env_map["MINE_LATITUDE"]["value"] == "23.7957"
+    assert env_map["MINE_LONGITUDE"]["value"] == "86.4304"
+    for secret_key in (
+        "ADMIN_INITIAL_PASSWORD",
+        "GMAIL_SENDER",
+        "GMAIL_APP_PASSWORD",
+        "ADMIN_ALERT_GMAIL",
+        "TELEGRAM_BOT_TOKEN",
+        "TELEGRAM_CHAT_ID",
+    ):
+        assert env_map[secret_key]["sync"] is False
+
+    dockerignore = (APP_ROOT / ".dockerignore").read_text(encoding="utf-8")
+    assert "backend/app/data/data*" in dockerignore
+    assert "artifacts" not in dockerignore
 
     dev_ps1 = (APP_ROOT / "start-dev.ps1").read_text(encoding="utf-8")
     assert "-m uvicorn app.main:app --reload" in dev_ps1
+
+
+def test_single_port_spa_fallback_does_not_intercept_api_or_health(client):
+    assert client.get("/health").status_code == 200
+    assert client.get("/api/v1/health").status_code == 200
+    # Non-existent /api/* must return JSON 404, never SPA index.html
+    missing_api = client.get("/api/v1/nonexistent-route")
+    assert missing_api.status_code == 404
+    assert "detail" in missing_api.json()
+    # When frontend/dist is built, client-side routes fall back cleanly to index.html
+    if (APP_ROOT / "frontend" / "dist" / "index.html").is_file():
+        spa = client.get("/overview")
+        assert spa.status_code == 200
+        assert "text/html" in spa.headers.get("content-type", "")

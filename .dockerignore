@@ -9,8 +9,16 @@
 **/*.db
 **/*.sqlite
 **/*.sqlite3
+**/*.log
+**/*.zip
 .env
 **/.env
 firmware
 gateway
 docs
+backend/tests
+backend/scripts
+backend/app/data/data*
+ESP32_NODE1_FIRMWARE
+ESP32_NODE2_FIRMWARE
+RASPBERRY_PI_GATEWAY

@@ -117,15 +117,31 @@ TELEGRAM_CHAT_ID=-1001234567890
 
 ---
 
-## 4. Production Deployment (Docker Compose / Cloud)
+## 4. Production Deployment (Render Single-URL Docker / Docker Compose)
 
+### Option A — Single-URL Cloud Deployment on Render (`render.yaml`)
+1. Push your repository to GitHub (`sekharg257-arch/core-cutters-app`).
+2. In the **Render Dashboard**, choose **New → Blueprint**, select `sekharg257-arch/core-cutters-app`, and let Render read `render.yaml`:
+   - Provisions a Docker `web` service (`runtime: docker`, `healthCheckPath: /health`) plus managed PostgreSQL (`core-cutters-db`).
+   - Enforces `SIM_ENABLED_ON_START=false`, `ENVIRONMENT=production`, auto-generated `JWT_SECRET` & `DEVICE_API_KEY`, and coordinates `MINE_LATITUDE=23.7957`, `MINE_LONGITUDE=86.4304`.
+   - Prompted `sync: false` secrets to fill in Render: `ADMIN_INITIAL_PASSWORD`, `GMAIL_SENDER`, `GMAIL_APP_PASSWORD`, `ADMIN_ALERT_GMAIL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
+   - Serves the built React SPA (`frontend/dist`), `/api/v1/*`, `/health`, and `/ws/telemetry` under **one** `https://<service>.onrender.com` URL.
+3. Point your **Raspberry Pi 5 LoRa Gateway** (`RASPBERRY_PI_GATEWAY/gateway_service.py`) to that single Render URL:
+   ```bash
+   export CORE_CUTTERS_API_URL="https://<service>.onrender.com"
+   export CORE_CUTTERS_DEVICE_KEY="cc_dev_<SITE_SCOPED_KEY_FROM_SETTINGS>"
+   export GATEWAY_ID="rpi5-gw-01"
+   python RASPBERRY_PI_GATEWAY/gateway_service.py
+   ```
+   (Hardware requests authenticate directly with `X-Device-Key` on `POST /api/v1/telemetry/ingest` or `X-Gateway-Key` on batch sync.)
+
+### Option B — Self-Hosted Docker Compose
 ```bash
 cp .env.production.example .env
 # Edit .env with unique >=32-char JWT_SECRET_KEY, DEVICE_API_KEY, BOOTSTRAP_ADMIN_PASSWORD, CORS_ORIGINS, and Gmail/Telegram keys
 docker compose up -d --build
 curl -fsS http://127.0.0.1:8000/health
 ```
-- **Render**: Use `render.yaml` (`SIM_ENABLED_ON_START=false`, `ENVIRONMENT=production`, managed PostgreSQL, `/health` probe).
 - **Local Development Run (Real Hardware Mode)**:
 ```powershell
 .\start-dev.ps1

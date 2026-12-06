@@ -380,8 +380,8 @@ def get_digital_tag_board_muster(
 
 @router.get("/incident-blackbox")
 def get_incident_blackbox(
-    alert_id: int | None = Query(default=None),
-    node_id: str | None = Query(default=None),
+    alert_id: int | None = Query(default=None, ge=1),
+    node_id: str | None = Query(default=None, min_length=2, max_length=32, pattern=r"^[a-zA-Z0-9_-]+$"),
     minutes: int = Query(default=10, ge=1, le=60),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),

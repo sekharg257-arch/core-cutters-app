@@ -25,7 +25,10 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./core_cutters.db"
 
     # Security keys: generated dynamically if omitted in development.
-    jwt_secret_key: str = ""
+    jwt_secret_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("jwt_secret_key", "JWT_SECRET_KEY", "JWT_SECRET"),
+    )
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 480
     ws_ticket_ttl_seconds: int = 30

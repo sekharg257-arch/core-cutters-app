@@ -19,12 +19,16 @@ services:
         fromDatabase:
           name: core-cutters-db
           property: connectionString
-      - key: JWT_SECRET_KEY
+      - key: JWT_SECRET
         generateValue: true
       - key: DEVICE_API_KEY
         generateValue: true
       - key: SIM_ENABLED_ON_START
         value: "false"
+      - key: MINE_LATITUDE
+        value: "23.7957"
+      - key: MINE_LONGITUDE
+        value: "86.4304"
       - key: ALERT_COOLDOWN_SECONDS
         value: "60"
       - key: ALERT_HYSTERESIS_FRAMES
@@ -34,4 +38,14 @@ services:
       - key: BOOTSTRAP_ADMIN_USERNAME
         value: admin
       - key: ADMIN_INITIAL_PASSWORD
+        sync: false
+      - key: GMAIL_SENDER
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false
+      - key: ADMIN_ALERT_GMAIL
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
         sync: false

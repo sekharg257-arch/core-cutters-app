@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import io
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path as ApiPath, Query, Response, status
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -53,8 +53,8 @@ def list_alerts(
 
 @router.post("/{alert_id}/feedback", response_model=AlertFeedbackOut, status_code=status.HTTP_201_CREATED)
 def submit_alert_feedback(
-    alert_id: int,
     payload: AlertFeedbackRequest,
+    alert_id: int = ApiPath(ge=1),
     current_user: User = Depends(require_roles("admin", "operator")),
     db: Session = Depends(get_db),
 ):
@@ -120,8 +120,8 @@ def submit_alert_feedback(
 
 @router.patch("/{alert_id}", response_model=AlertOut)
 def update_alert_status(
-    alert_id: int,
     payload: AlertAcknowledgeRequest,
+    alert_id: int = ApiPath(ge=1),
     current_user: User = Depends(require_roles("admin", "operator")),
     db: Session = Depends(get_db),
 ):

@@ -31,6 +31,14 @@ import type {
 } from "../types";
 
 const TOKEN_KEY = "core_cutters_token";
+const API_BASE_URL = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
+
+function resolveApiUrl(path: string): string {
+  if (!API_BASE_URL || /^https?:\/\//i.test(path)) {
+    return path;
+  }
+  return `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+}
 
 export class UnauthorizedError extends Error {
   status = 401;
@@ -76,7 +84,34 @@ export function setStoredToken(token: string | null, remember = true): void {
   }
 }
 
-async function authFetch(path: string, options: RequestInit = {}): Promise<Response> {
+function extractErrorDetail(body: unknown, status: number, statusText?: string): string {
+  if (body && typeof body === "object") {
+    const rec = body as { detail?: unknown; error?: unknown; message?: unknown };
+    if (Array.isArray(rec.detail) && rec.detail.length > 0) {
+      const parts = rec.detail
+        .slice(0, 4)
+        .map((item) => {
+          if (item && typeof item === "object") {
+            const it = item as { loc?: unknown[]; msg?: unknown };
+            const loc = Array.isArray(it.loc) ? it.loc.slice(1).join(".") : "";
+            const msg = it.msg ? String(it.msg) : "Invalid field";
+            return loc ? `${loc}: ${msg}` : msg;
+          }
+          return String(item);
+        });
+      return parts.join("; ");
+    }
+    if (typeof rec.detail === "string" && rec.detail.trim()) return rec.detail;
+    if (typeof rec.error === "string" && rec.error.trim()) return rec.error;
+    if (typeof rec.message === "string" && rec.message.trim()) return rec.message;
+  }
+  return statusText ? `Request failed (${status} ${statusText})` : `Request failed (${status})`;
+}
+
+async function authFetch(
+  path: string,
+  options: RequestInit & { timeoutMs?: number } = {}
+): Promise<Response> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
     ...(options.headers as Record<string, string> | undefined),
@@ -84,12 +119,33 @@ async function authFetch(path: string, options: RequestInit = {}): Promise<Respo
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
-  const res = await fetch(path, { ...options, headers });
+  const { timeoutMs = 15000, ...fetchOpts } = options;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  let res: Response;
+  try {
+    res = await fetch(resolveApiUrl(path), {
+      ...fetchOpts,
+      headers,
+      signal: fetchOpts.signal ?? controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s — check backend or gateway connectivity.`);
+    }
+    throw new Error(
+      err instanceof Error
+        ? `Network error: ${err.message}`
+        : "Unable to reach CORE CUTTERS backend server."
+    );
+  } finally {
+    window.clearTimeout(timer);
+  }
   if (res.status === 401) {
     let detail = "Session expired, please sign in again.";
     try {
       const body = await res.clone().json();
-      if (body?.detail) detail = String(body.detail);
+      detail = extractErrorDetail(body, 401, res.statusText);
     } catch {
       // ignore JSON parse error
     }
@@ -98,7 +154,10 @@ async function authFetch(path: string, options: RequestInit = {}): Promise<Respo
   return res;
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  options: RequestInit & { timeoutMs?: number } = {}
+): Promise<T> {
   const res = await authFetch(path, {
     ...options,
     headers: {
@@ -110,9 +169,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     let detail = `Request failed (${res.status})`;
     try {
       const body = await res.json();
-      if (body?.detail) detail = String(body.detail);
+      detail = extractErrorDetail(body, res.status, res.statusText);
     } catch {
-      // ignore JSON parse error
+      if (res.statusText) detail = `Request failed (${res.status} ${res.statusText})`;
     }
     throw new Error(detail);
   }

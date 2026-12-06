@@ -5,9 +5,11 @@ import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response, WebSocket, WebSocketDisconnect, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -90,6 +92,46 @@ def create_app(runtime_settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-Device-Key", "X-Gateway-Key"],
     )
+
+    @application.exception_handler(HTTPException)
+    async def http_exception_handler(_: Request, exc: HTTPException):
+        msg = exc.detail if isinstance(exc.detail, str) else "Request error."
+        return JSONResponse(
+            status_code=exc.status_code,
+            headers=getattr(exc, "headers", None),
+            content={
+                "detail": exc.detail,
+                "error": msg,
+                "code": f"HTTP_{exc.status_code}",
+            },
+        )
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_exception_handler(_: Request, exc: RequestValidationError):
+        errs = exc.errors()
+        summary = "; ".join(
+            f"{'.'.join(str(p) for p in e.get('loc', ()))}: {e.get('msg', 'invalid')}"
+            for e in errs[:5]
+        ) or "Request validation failed."
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={
+                "detail": jsonable_encoder(errs),
+                "error": summary,
+                "code": "VALIDATION_ERROR",
+            },
+        )
+
+    @application.exception_handler(ValueError)
+    async def value_error_handler(_: Request, exc: ValueError):
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={
+                "detail": str(exc),
+                "error": str(exc),
+                "code": "VALUE_ERROR",
+            },
+        )
 
     application.include_router(auth.router)
     application.include_router(sites.router)
@@ -196,22 +238,25 @@ def create_app(runtime_settings: Settings | None = None) -> FastAPI:
 
     dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
     if dist_dir.exists():
-        assets_dir = dist_dir / "assets"
+        dist_resolved = dist_dir.resolve()
+        assets_dir = dist_resolved / "assets"
         if assets_dir.exists():
             application.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
 
         @application.get("/{full_path:path}")
         async def serve_spa(full_path: str):
+            clean = full_path.lstrip("/")
             if (
-                full_path.startswith("api/")
-                or full_path.startswith("ws/")
-                or (is_prod and full_path in {"docs", "docs/", "redoc", "redoc/", "openapi.json"})
+                clean in {"api", "ws", "health"}
+                or clean.startswith("api/")
+                or clean.startswith("ws/")
+                or clean in {"docs", "docs/", "redoc", "redoc/", "openapi.json"}
             ):
                 raise HTTPException(status_code=404, detail="Not found")
-            target = dist_dir / full_path
-            if target.is_file():
+            target = (dist_resolved / clean).resolve()
+            if clean and target.is_relative_to(dist_resolved) and target.is_file():
                 return FileResponse(str(target))
-            return FileResponse(str(dist_dir / "index.html"))
+            return FileResponse(str(dist_resolved / "index.html"))
 
     return application
 

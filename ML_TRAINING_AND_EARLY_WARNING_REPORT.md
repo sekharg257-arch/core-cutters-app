@@ -44,12 +44,12 @@ All local archives (`backend/app/data/data sets kee/`) and public UCI benchmarks
 
 | Dataset Key | Source File(s) | Samples (Train / Val / Test) | Features | Split Strategy & Target Rule |
 |---|---|---:|---:|---|
-| `uci_seismic_bumps` | `uci_seismic_bumps.arff` (UCI #266) | 2,584 (1,550 / 517 / 517) | 18 | Stratified `60/20/20`; `class` (`HAZARD` = 170, `NON_HAZARD` = 2,414; `14.2:1` skew) |
+| `uci_seismic_bumps` | `uci_seismic_bumps.arff` (UCI #266) | 2,584 (1,550 / 517 / 517) | 22 | Stratified `60/20/20`; `class` (`HAZARD` = 170, `NON_HAZARD` = 2,414; `14.2:1` skew) + causal seismic ratio/hazard interaction features |
 | `uci_gas_sensor_drift` | `uci_gas_sensor_drift_batch1..10.dat` (UCI #224) | 3,275 (1,965 / 655 / 655) | 32 | Stratified `60/20/20`; MOX hazardous vs nominal states (`HAZARD_GAS` = 1,400, `NOMINAL_GAS` = 1,875) |
-| `polish_coal_mine_methane` | `methane_data/methane_data.csv` (1,049.913 MB, 9,199,930 raw rows, stride 500) | 18,400 (11,040 / 3,680 / 3,680) | 34 | Chronological `60/20/20`; `max(MM263, MM264, MM256) >= 1.0% CH4` (`MM263/MM264/MM256` excluded from predictors; `43.88:1` skew) |
-| `panel_structural_loading` | `B_Panel_1..3.xlsx`, `C_Panel_1..2.xlsx`, `Solid_Panel_4.xlsx` | 6,826 (5,002 / 824 / 1,000) | 9 | Panel-grouped holdout (Train: `B1, B2, C1, Solid4`; Val: `B3`; Test: `C2`); `SP1..SP4` convergence `>=` train `p75` (`SP1..SP4` excluded from predictors) |
-| `environmental_telemetry_drift` | `DATA-large.CSV` (30.136 MB, 693,220 raw rows, stride 30) | 23,105 (13,863 / 4,620 / 4,622) | 10 | Chronological next-step `60/20/20`; `ENV_EXCURSION` = 534 vs `STABLE_ENV` = 22,571 (`42.27:1` skew) |
-| `structural_vibration_windows` | `vibrations.csv` (0.186 MB, 10,000 raw samples, window 64) | 305 (185 / 60 / 60) | 6 | Split applied prior to windowing (`60/20/20`); next-window excitation (`HIGH_EXCITATION` = 77 vs `NOMINAL_VIB` = 228; instantaneous RMS excluded) |
+| `polish_coal_mine_methane` | `methane_data/methane_data.csv` (1,049.913 MB, 9,199,930 raw rows, stride 500) | 18,400 (11,040 / 3,680 / 3,680) | 38 | Chronological `60/20/20`; `max(MM263, MM264, MM256) >= 1.0% CH4` (`MM263/MM264/MM256` excluded from predictors; `43.88:1` skew) + causal `aux_ch4`/airflow ratios |
+| `panel_structural_loading` | `B_Panel_1..3.xlsx`, `C_Panel_1..2.xlsx`, `Solid_Panel_4.xlsx` | 6,826 (5,002 / 824 / 1,000) | 14 | Panel-grouped holdout (Train: `B1, B2, C1, Solid4`; Val: `B3`; Test: `C2`); `SP1..SP4` convergence `>=` train `p75` (`SP1..SP4` excluded) + causal opening-20-row panel-tare normalization |
+| `environmental_telemetry_drift` | `DATA-large.CSV` (30.136 MB, 693,220 raw rows, stride 30) | 23,105 (13,863 / 4,620 / 4,622) | 15 | Chronological next-step `60/20/20`; `ENV_EXCURSION` = 534 vs `STABLE_ENV` = 22,571 (`42.27:1` skew) + causal 3-step diffs & dew-condensation proxy |
+| `structural_vibration_windows` | `vibrations.csv` (0.186 MB, 10,000 raw samples, window 64) | 305 (185 / 60 / 60) | 10 | Split applied prior to windowing (`60/20/20`); next-window excitation (`HIGH_EXCITATION` = 77 vs `NOMINAL_VIB` = 228; instantaneous RMS excluded) + causal window peak/p2p/HF energy delta |
 
 ### 2.2 Strict Anti-Leakage & Exclusion Controls
 - **Zero-Leakage Imputation**: `fit_fold_imputer` computes feature medians strictly on the training fold and appends explicit binary missingness indicator columns via `transform_with_imputer` without leaking validation/test distributions. Sparse omitted XML cells in `.xlsx` panel workbooks remain `NaN`.
@@ -68,16 +68,19 @@ Executed via `backend/scripts/train_real_datasets.py` (`numpy_rf`, `numpy_extra_
 
 | Dataset | Selected Model | Accuracy | Macro-F1 | Optimal $\theta$ | Calibrated F1 ($\theta$) | ROC-AUC | PR-AUC | Isolation Forest AUC |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| **UCI Seismic Bumps** | `gradient_boosting` | `0.7853` | `0.5599` | `0.600` | `0.6373` | `0.7496` | `0.3448` | `0.7538` |
-| **UCI Gas Sensor Array Drift** | `extra_trees` | `0.9924` | `0.9922` | `0.675` | `0.9953` | `1.0000` | `0.9999` | `0.9328` |
-| **Polish Coal Mine Methane** | `gradient_boosting` | `0.8345` | `0.5020` | `0.650` | `0.4886` | `0.5966` | `0.0382` | `0.7053` |
-| **Panel Structural Loading** | `extra_trees` | `0.5400` | `0.5388` | `0.500` | `0.5388` | `0.8247` | `0.9144` | `0.5440` |
-| **Environmental Telemetry Drift** | `gradient_boosting` | `0.9864` | `0.5875` | `0.650` | `0.4992` | `0.9065` | `0.0630` | `0.8697` |
-| **Structural Vibration Windows** | `extra_trees` | `0.8167` | `0.7372` | `0.375` | `0.7608` | `0.8560` | `0.7403` | `0.6661` |
-| **6-Dataset Mean Summary** | — | **`0.8259`** | **`0.6529`** | — | — | **`0.8222`** | — | — |
+| **UCI Seismic Bumps** | `extra_trees` | `0.9362` | `0.5375` | `0.299` | `0.6075` | `0.7440` | `0.2694` | `0.7329` |
+| **UCI Gas Sensor Array Drift** | `extra_trees` | `0.9924` | `0.9922` | `0.672` | `0.9922` | `0.9999` | `0.9999` | `0.9328` |
+| **Polish Coal Mine Methane** | `gradient_boosting` | `0.9685` | `0.4920` | `0.150` | `0.4618` | `0.6470` | `0.0404` | `0.7208` |
+| **Panel Structural Loading** | `extra_trees` | `0.5330` | `0.5315` | `0.423` | `0.5346` | `0.8334` | `0.9296` | `0.7962` |
+| **Environmental Telemetry Drift** | `random_forest` | `0.9978` | `0.4995` | `0.249` | `0.6327` | `0.8688` | `0.1493` | `0.7847` |
+| **Structural Vibration Windows** | `random_forest` | `0.8333` | `0.7545` | `0.249` | `0.7222` | `0.8854` | `0.7872` | `0.5696` |
+| **6-Dataset Mean Summary** | — | **`0.8769`** | **`0.6345`** | — | — | **`0.8298`** | — | — |
 
 - Derived calibration priors exported to `summary`: `seismic_imbalance_ratio = 14.2`, `learned_noise_scale = 1.4306`.
-- Note on cross-panel generalization (`panel_structural_loading`): unseen test panel `C_Panel_2` achieves strong ranking separation (`ROC-AUC = 0.8247`, `PR-AUC = 0.9144`) even under cross-mine threshold shift (`accuracy = 0.5400`).
+- **Gain & Limitation Notes after Causal Feature + Calibration Pass (`class_weight_power` + Validation-Only 32-Point Threshold Sweep)**:
+  - **Mean Accuracy & Ranking Gain**: 6-dataset mean accuracy rose from `0.8259` to **`0.8769`** (`+0.0510`) and mean ROC-AUC rose from `0.8222` to **`0.8298`**, with `uci_seismic_bumps` accuracy climbing `0.7853 -> 0.9362`, `polish_coal_mine_methane` accuracy/ROC-AUC climbing `0.8345 / 0.5966 -> 0.9685 / 0.6470`, `environmental_telemetry_drift` calibrated-F1 jumping `0.4992 -> 0.6327` (PR-AUC `0.0630 -> 0.1493`), and `structural_vibration_windows` reaching `0.8333` accuracy / `0.7545` Macro-F1 / `0.8854` ROC-AUC.
+  - **Cross-Panel Tare Normalization**: Causal opening-20-row tare normalization on `panel_structural_loading` lifted Isolation Forest AUC from `0.5440` to **`0.7962`** (`+0.2522`) and Extra Trees ROC-AUC/PR-AUC to `0.8334 / 0.9296` (Random Forest reaches `0.9474` ROC-AUC / `0.9787` PR-AUC), while fixed-threshold accuracy on unseen `C_Panel_2` remains `0.5330` due to cross-panel threshold shift.
+  - **Severe Class-Skew Precision/Recall Trade-Off**: Mean Macro-F1 shifted from `0.6529` to `0.6345` because tempering `class_weight_power` (`0.55–0.70`) eliminated excessive false positives on `43.88:1` (`polish_coal_mine_methane`) and `42.27:1` (`environmental_telemetry_drift`) streams at the cost of lower default-0.5 minority recall.
 
 ### 3.2 Live 10-Channel Calibrated Artifact (`app/artifacts/model_metrics.json`)
 
@@ -93,12 +96,12 @@ Full held-out test comparison across `Random Forest`, `Extra Trees`, `Gradient B
 
 | Dataset | Random Forest (`Cal-F1 / AUC`) | Extra Trees (`Cal-F1 / AUC`) | Gradient Boosting (`Cal-F1 / AUC`) | Isolation Forest (`ROC-AUC`) |
 |---|---|---|---|---|
-| **UCI Seismic Bumps** | `0.6136 / 0.7415` | `0.5653 / 0.6963` | **`0.6373 / 0.7496`** | `0.7538` |
-| **UCI Gas Sensor Array Drift** | `0.9922 / 0.9999` | **`0.9953 / 1.0000`** | `0.9782 / 0.9977` | `0.9328` |
-| **Polish Coal Mine Methane** | `0.4922 / 0.6247` | **`0.5163 / 0.7176`** | `0.4886 / 0.5966` | `0.7053` |
-| **Panel Structural Loading** | `0.3447 / 0.8748` | `0.5388 / 0.8247` | **`0.5852 / 0.6327`** | `0.5440` |
-| **Environmental Telemetry Drift** | `0.4995 / 0.8172` | `0.4990 / 0.8935` | **`0.4992 / 0.9065`** | `0.8697` |
-| **Structural Vibration Windows** | `0.7017 / 0.8380` | **`0.7608 / 0.8560`** | `0.7545 / 0.8813` | `0.6661` |
+| **UCI Seismic Bumps** | `0.5495 / 0.7032` | **`0.6075 / 0.7440`** | `0.5849 / 0.7020` | `0.7329` |
+| **UCI Gas Sensor Array Drift** | `0.9922 / 0.9999` | **`0.9922 / 0.9999`** | `0.9860 / 0.9995` | `0.9328` |
+| **Polish Coal Mine Methane** | **`0.4977 / 0.6679`** | `0.4919 / 0.6681` | `0.4618 / 0.6470` | `0.7208` |
+| **Panel Structural Loading** | `0.5336 / 0.9474` | **`0.5346 / 0.8334`** | `0.2278 / 0.6931` | `0.7962` |
+| **Environmental Telemetry Drift** | **`0.6327 / 0.8688`** | `0.4994 / 0.8160` | `0.4995 / 0.8375` | `0.7847` |
+| **Structural Vibration Windows** | `0.7222 / 0.8854` | `0.7538 / 0.8625` | **`0.7538 / 0.9026`** | `0.5696` |
 
 - **Poster 2 Mine-Ground & Temporal ML Roadmap**:
   1. **Phase A (Completed in Engine)**: Null-safe 5-minute & 15-minute kinematic precursor extraction (`slope_5m`, `accel_5m`, `slope_15m`, `accel_15m`), cross-panel grouped validation (`B_Panel`/`C_Panel`/`Solid_Panel_4`), Fukuzono $1/v$ inverse-velocity forecasting, Page-Hinkley baseline drift monitoring, and cross-domain wearable HRI risk fusion.

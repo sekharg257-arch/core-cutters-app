@@ -550,3 +550,57 @@ def test_wearable_hri_cross_domain_fusion_and_dispatch(client):
     assert clear_disp.json()["command"] == "SAFE_ALL_CLEAR"
 
 
+def test_api_validation_uniform_error_payloads_and_metrics_bounds(client):
+    """Verify uniform validation/error JSON envelopes and updated real-dataset metrics."""
+    token_resp = client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin", "password": "Admin@1234"},
+    )
+    assert token_resp.status_code == 200
+    headers = {"Authorization": f"Bearer {token_resp.json()['access_token']}"}
+
+    # 1. Out-of-bounds surface-weather coordinates return uniform 422 payload
+    bad_lat = client.get("/api/v1/environment/surface-weather?lat=120", headers=headers)
+    assert bad_lat.status_code == 422
+    lat_body = bad_lat.json()
+    assert lat_body["code"] == "VALIDATION_ERROR"
+    assert isinstance(lat_body["detail"], list)
+    assert isinstance(lat_body["error"], str) and len(lat_body["error"]) > 0
+
+    # 2. Invalid alert_id path parameter (< 1)
+    bad_alert = client.post(
+        "/api/v1/alerts/0/feedback",
+        headers=headers,
+        json={"label": "FALSE_ALARM"},
+    )
+    assert bad_alert.status_code == 422
+    alert_body = bad_alert.json()
+    assert alert_body["code"] == "VALIDATION_ERROR"
+
+    # 3. Invalid node_id pattern on incident-blackbox query
+    bad_node = client.get("/api/v1/ops/incident-blackbox?node_id=bad%20id!", headers=headers)
+    assert bad_node.status_code == 422
+    assert bad_node.json()["code"] == "VALIDATION_ERROR"
+
+    # 4. Non-existent entity HTTPException preserves structured error envelope
+    missing_alert = client.post(
+        "/api/v1/alerts/999999/feedback",
+        headers=headers,
+        json={"label": "FALSE_ALARM"},
+    )
+    assert missing_alert.status_code == 404
+    miss_body = missing_alert.json()
+    assert miss_body["code"] == "HTTP_404"
+    assert "detail" in miss_body and "error" in miss_body
+
+    # 5. Verify regenerated 6-dataset metrics artifact contains calibrated fields & summary
+    metrics_path = ARTIFACTS_DIR / "real_dataset_metrics.json"
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    summary = metrics["summary"]
+    assert summary["datasets_evaluated"] == 6
+    assert summary["avg_accuracy"] >= 0.85
+    assert summary["avg_roc_auc"] >= 0.82
+    assert metrics["datasets"]["panel_structural_loading"]["isolation_forest_roc_auc"] >= 0.75
+
+
+

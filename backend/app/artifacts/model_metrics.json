@@ -3,7 +3,7 @@
   "hybrid_model_name": "Hybrid RF + IsolationForest",
   "model_version": "3.0.0",
   "trainer_backend": "numpy_cart_fallback",
-  "trained_at": "2026-12-06T05:02:31.573110+00:00",
+  "trained_at": "2026-12-06T06:24:36.219937+00:00",
   "data_source": "synthetic_10ch_uci_calibrated_v3",
   "data_provenance": {
     "live_model_training_source": "synthetic_10ch_uci_calibrated_v3",
@@ -48,15 +48,15 @@
     ]
   ],
   "feature_importances": {
-    "mq4_adc": 0.1298,
-    "mq135_adc": 0.1163,
-    "mq2_adc": 0.2604,
-    "temp_c": 0.0517,
-    "humidity_pct": 0.0033,
-    "piezo_adc": 0.1158,
-    "hx711_raw": 0.1093,
-    "distance_cm": 0.0356,
-    "accel_mag": 0.0875,
-    "gyro_mag": 0.0903
+    "mq4_adc": 0.1435,
+    "mq135_adc": 0.1063,
+    "mq2_adc": 0.2543,
+    "temp_c": 0.051,
+    "humidity_pct": 0.0019,
+    "piezo_adc": 0.1092,
+    "hx711_raw": 0.1152,
+    "distance_cm": 0.0205,
+    "accel_mag": 0.0959,
+    "gyro_mag": 0.1021
   }
 }
