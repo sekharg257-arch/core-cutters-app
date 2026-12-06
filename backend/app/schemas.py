@@ -121,13 +121,23 @@ class SiteOut(BaseModel):
     created_at: datetime
 
 
+_WEARABLE_STRING_FIELDS = {"worker_id", "worker_name", "vest_link_mode", "led_status", "muster_status"}
+
+
 class TelemetryIngestRequest(BaseModel):
     node_id: str = Field(min_length=2, max_length=32, pattern=r"^[a-zA-Z0-9_-]+$")
+    node_type: Literal["tunnel", "wearable"] = "tunnel"
     packet_seq: int | None = Field(default=None, ge=0)
     timestamp: datetime | None = None
     is_simulated: bool = False
     scenario: str | None = Field(default=None, max_length=48)
     firmware_version: str | None = Field(default=None, max_length=32)
+    lora_rssi: float | None = Field(default=None, ge=-160.0, le=0.0)
+    rssi_dbm: float | None = Field(default=None, ge=-160.0, le=0.0)
+    lora_snr: float | None = Field(default=None, ge=-40.0, le=30.0)
+    snr_db: float | None = Field(default=None, ge=-40.0, le=30.0)
+    battery_pct: float | None = Field(default=None, ge=0.0, le=100.0)
+    anchor_rssi_map: dict[str, float] | None = None
     readings: dict[str, Any]
 
     @field_validator("timestamp")
@@ -167,9 +177,13 @@ class SensorTelemetryInput(BaseModel):
 class GatewayTelemetryInput(BaseModel):
     message_id: str = Field(min_length=8, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
     node_id: str = Field(min_length=2, max_length=32, pattern=r"^[a-zA-Z0-9_-]+$")
+    node_type: Literal["tunnel", "wearable"] = "tunnel"
     packet_seq: int = Field(ge=0)
     timestamp: datetime
     firmware_version: str = Field(min_length=1, max_length=32)
+    lora_rssi: float | None = Field(default=None, ge=-160.0, le=0.0)
+    lora_snr: float | None = Field(default=None, ge=-40.0, le=30.0)
+    anchor_rssi_map: dict[str, float] | None = None
     readings: dict[str, Any]
     sensors: list[SensorTelemetryInput] = Field(default_factory=list, max_length=32)
 
@@ -190,6 +204,10 @@ class GatewayTelemetryInput(BaseModel):
         for key, value in self.readings.items():
             if not isinstance(key, str) or len(key) > 64:
                 raise ValueError("Reading names must be strings of at most 64 characters.")
+            if key in _WEARABLE_STRING_FIELDS:
+                if value is not None and (not isinstance(value, str) or len(value) > 64):
+                    raise ValueError(f"Wearable metadata {key} must be a short string or null.")
+                continue
             if value is not None and not isinstance(value, (bool, int, float)):
                 raise ValueError(f"Reading {key} must be a scalar number, boolean, or null.")
             if isinstance(value, float) and not math.isfinite(value):
@@ -361,7 +379,24 @@ class NodeCreateRequest(BaseModel):
     site_id: int = 1
     name: str = Field(min_length=3, max_length=120)
     location_label: str = Field(min_length=2, max_length=120)
-    profile: Literal["structural_gas", "environmental_gas"] = "structural_gas"
+    profile: Literal["structural_gas", "environmental_gas", "wearable_hri"] = "structural_gas"
+
+
+class HriCommandDispatchRequest(BaseModel):
+    node_id: str = Field(min_length=2, max_length=32, pattern=r"^[a-zA-Z0-9_-]+$")
+    command: Literal[
+        "EVACUATE_BUZZER",
+        "LED_STROBE_WARN",
+        "ACK_SOS_RESCUE_DISPATCHED",
+        "SAFE_ALL_CLEAR",
+        "EXHAUST_FAN_ON",
+        "EXHAUST_FAN_OFF",
+        "EVAC_STROBE_ON",
+        "EVAC_STROBE_OFF",
+        "POWER_CUTOFF_RELAY",
+        "BUZZER_TEST",
+    ]
+    params: dict[str, Any] = Field(default_factory=dict)
 
 
 class WebhookConfigSchema(BaseModel):

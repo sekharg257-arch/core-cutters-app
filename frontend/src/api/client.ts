@@ -4,19 +4,25 @@ import type {
   DeviceApiKeyCreatedItem,
   DeviceApiKeyItem,
   DeviceStatusItem,
+  EnvironmentSummary,
   FleetKpis,
   ForecastResponse,
   GatewayItem,
   GeneratedCredentials,
   GmailAlertConfig,
   GmailInboxMessage,
+  HriCommandType,
+  IncidentBlackBoxResponse,
+  MusterBoardResponse,
   NodeConfigItem,
   Organization,
+  RegionalSeismicReport,
   RoleType,
   ScenarioType,
   SecurityAuditReport,
   SimulatorStatus,
   SiteItem,
+  SurfaceConditionsReport,
   SurfaceWeatherReport,
   SystemTelemetryReport,
   TelemetryPacket,
@@ -551,7 +557,7 @@ export const api = {
     site_id?: number;
     name: string;
     location_label: string;
-    profile: "structural_gas" | "environmental_gas";
+    profile: "structural_gas" | "environmental_gas" | "wearable_hri";
   }) =>
     request<NodeConfigItem>("/api/v1/nodes", {
       method: "POST",
@@ -707,6 +713,39 @@ export const api = {
   getSurfaceWeather: () =>
     request<SurfaceWeatherReport>("/api/v1/environment/surface-weather"),
 
+  getSurfaceConditions: () =>
+    request<SurfaceConditionsReport>("/api/v1/environment/surface-conditions"),
+
+  getRegionalSeismic: () =>
+    request<RegionalSeismicReport>("/api/v1/environment/regional-seismic"),
+
+  getEnvironmentSummary: (lat?: number, lon?: number) => {
+    const params = new URLSearchParams();
+    if (lat !== undefined) params.set("lat", String(lat));
+    if (lon !== undefined) params.set("lon", String(lon));
+    const qs = params.toString();
+    return request<EnvironmentSummary>(`/api/v1/environment/summary${qs ? `?${qs}` : ""}`);
+  },
+
+  dispatchHriCommand: (
+    node_id: string,
+    command: HriCommandType,
+    params: Record<string, unknown> = {}
+  ) =>
+    request<{
+      id: number;
+      org_id: number;
+      site_id: number;
+      node_id: string;
+      command: string;
+      status: string;
+      issued_by: string;
+      created_at: string;
+    }>("/api/v1/commands/dispatch", {
+      method: "POST",
+      body: JSON.stringify({ node_id, command, params }),
+    }),
+
   downloadTelemetryExport: async (
     format: "csv" | "json",
     nodeId = "all",
@@ -785,4 +824,13 @@ export const api = {
     ),
 
   getSystemTelemetry: () => request<SystemTelemetryReport>("/api/v1/ops/system-telemetry"),
+
+  getMusterBoard: () => request<MusterBoardResponse>("/api/v1/ops/muster"),
+
+  getIncidentBlackBox: (nodeId?: string, alertId?: number, minutes = 10) => {
+    const qs = new URLSearchParams({ minutes: String(minutes) });
+    if (nodeId) qs.set("node_id", nodeId);
+    if (alertId !== undefined) qs.set("alert_id", String(alertId));
+    return request<IncidentBlackBoxResponse>(`/api/v1/ops/incident-blackbox?${qs.toString()}`);
+  },
 };

@@ -11,7 +11,7 @@ import shutil
 import time
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -34,7 +34,12 @@ from ..notifier import (
     get_webhook_config,
     send_gmail_message,
 )
-from ..pipeline import record_audit, ws_manager
+from ..pipeline import (
+    build_incident_blackbox,
+    compute_digital_tag_board,
+    record_audit,
+    ws_manager,
+)
 from ..security import get_current_user, require_roles
 
 router = APIRouter(prefix="/api/v1/ops", tags=["Operations & Security"])
@@ -362,3 +367,30 @@ def read_system_telemetry(
             },
         },
     }
+
+
+@router.get("/muster")
+def get_digital_tag_board_muster(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return Digital Tag-Board underground headcount, RSSI tunnel zones, and evacuation accountability."""
+    return compute_digital_tag_board(db, org_id=current_user.org_id)
+
+
+@router.get("/incident-blackbox")
+def get_incident_blackbox(
+    alert_id: int | None = Query(default=None),
+    node_id: str | None = Query(default=None),
+    minutes: int = Query(default=10, ge=1, le=60),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return the 10-minute pre-incident black-box sensor/vitals timeline leading up to a CRITICAL alarm."""
+    return build_incident_blackbox(
+        db,
+        org_id=current_user.org_id,
+        alert_id=alert_id,
+        node_id=node_id,
+        minutes=minutes,
+    )

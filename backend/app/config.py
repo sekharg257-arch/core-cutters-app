@@ -56,9 +56,23 @@ class Settings(BaseSettings):
     admin_alert_gmail: str = ""
     google_client_id: str = ""
 
-    # Surface Weather Correlation (Open-Meteo, zero API key required)
-    open_meteo_latitude: float = 23.7957
-    open_meteo_longitude: float = 86.4304
+    # Mine Site Coordinates for Zero-Key Surface Weather & USGS Seismic APIs (Jharia default)
+    mine_latitude: float = Field(
+        default=23.7957,
+        validation_alias=AliasChoices("mine_latitude", "MINE_LATITUDE", "open_meteo_latitude", "OPEN_METEO_LATITUDE"),
+    )
+    mine_longitude: float = Field(
+        default=86.4304,
+        validation_alias=AliasChoices("mine_longitude", "MINE_LONGITUDE", "open_meteo_longitude", "OPEN_METEO_LONGITUDE"),
+    )
+
+    @property
+    def open_meteo_latitude(self) -> float:
+        return self.mine_latitude
+
+    @property
+    def open_meteo_longitude(self) -> float:
+        return self.mine_longitude
 
     # Gemini AI Diagnostic Advisor
     gemini_api_key: str = ""

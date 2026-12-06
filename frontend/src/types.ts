@@ -76,6 +76,76 @@ export interface ContributorItem {
 
 export type WsConnectionState = "LIVE_WS" | "RECONNECTING" | "POLLING_FALLBACK";
 
+export type HriCommandType =
+  | "EVACUATE_BUZZER"
+  | "LED_STROBE_WARN"
+  | "ACK_SOS_RESCUE_DISPATCHED"
+  | "SAFE_ALL_CLEAR";
+
+export interface PrecursorChannelMetric {
+  slope_5m: number;
+  slope_15m: number;
+  accel_5m: number;
+  accel_15m: number;
+  urgency: number;
+  accelerating: boolean;
+  below_critical_cutoff: boolean;
+  samples: number;
+}
+
+export interface PrecursorDynamics {
+  horizon_minutes: number[];
+  timestamp_mode: string;
+  overall_urgency: number;
+  precursor_active: boolean;
+  pre_threshold_lead: boolean;
+  accelerating_channels: string[];
+  leading_driver: string | null;
+  max_slope_5m: number;
+  max_slope_15m: number;
+  max_accel_5m: number;
+  max_accel_15m: number;
+  summary: string;
+  channels: Record<string, PrecursorChannelMetric>;
+}
+
+export interface ExposureAndFatigue {
+  available: boolean;
+  stel_15m_pct: number;
+  twa_8h_pct: number;
+  co_15m_mean_ppm: number | null;
+  h2s_15m_mean_ppm: number | null;
+  heat_fatigue_score: number;
+  fatigue_status: "NOMINAL" | "MODERATE" | "ELEVATED" | "CRITICAL";
+  dose_status: "NOMINAL" | "ELEVATED" | "CRITICAL";
+  exposure_factors: string[];
+}
+
+export interface HriWorkerAssessment {
+  available: boolean;
+  status: "SAFE" | "WARNING" | "CRITICAL" | "UNAVAILABLE";
+  worker_id: string | null;
+  worker_name: string | null;
+  helmet_battery_pct: number | null;
+  vest_link_mode: string | null;
+  local_alarm_active: boolean;
+  heart_rate_bpm: number | null;
+  spo2_pct: number | null;
+  body_temp_c: number | null;
+  fall_detected: boolean;
+  sos_pressed: boolean;
+  localized_zone?: string;
+  strongest_anchor?: string | null;
+  anchor_rssi_dbm?: number | null;
+  lora_snr?: number | null;
+  stel_15m_pct?: number;
+  twa_8h_pct?: number;
+  heat_fatigue_score?: number;
+  compound_hazards: string[];
+  recommended_hri_action: string;
+  recommended_actions: string[];
+}
+
 export interface ExplainabilityData {
   model: string;
   model_name?: string;
@@ -115,6 +185,9 @@ export interface ExplainabilityData {
     pca_residual: number;
     temporal_roc: number;
   };
+  precursor_dynamics?: PrecursorDynamics;
+  hri_worker_assessment?: HriWorkerAssessment;
+  exposure_and_fatigue?: ExposureAndFatigue;
   temporal_alerts?: string[];
   cross_node: {
     correlated: boolean;
@@ -147,7 +220,7 @@ export interface TelemetryPacket {
   timestamp: string;
   is_simulated: boolean;
   scenario: string | null;
-  readings: Record<string, number | boolean | null>;
+  readings: Record<string, string | number | boolean | null>;
   health: {
     sensors: Record<string, SensorHealthEntry>;
     summary: {
@@ -295,6 +368,49 @@ export interface SurfaceWeatherReport {
   advisory: string;
 }
 
+export interface SurfaceConditionsReport extends SurfaceWeatherReport {
+  cached: boolean;
+  wind_speed_kmh: number;
+  air_quality: {
+    co_ug_m3: number | null;
+    pm2_5_ug_m3: number | null;
+    pm10_ug_m3: number | null;
+  };
+}
+
+export interface RegionalSeismicEvent {
+  id: string;
+  magnitude: number | null;
+  place: string;
+  depth_km: number;
+  distance_km: number;
+  timestamp: string;
+}
+
+export interface RegionalSeismicReport {
+  source: string;
+  live: boolean;
+  cached: boolean;
+  latitude: number;
+  longitude: number;
+  radius_km: number;
+  lookback_days: number;
+  event_count: number;
+  nearest_event: RegionalSeismicEvent | null;
+  events: RegionalSeismicEvent[];
+  tectonic_advisory: string;
+}
+
+export interface EnvironmentSummary {
+  source: string;
+  live: boolean;
+  cached: boolean;
+  latitude: number;
+  longitude: number;
+  surface_conditions: SurfaceConditionsReport;
+  regional_seismic: RegionalSeismicReport;
+}
+
 export interface GmailInboxMessage {
   id: string;
   subject: string;
@@ -358,4 +474,66 @@ export interface SimulatorStatus {
   interval_seconds: number;
   ticks_generated: number;
   scenarios: Record<string, string>;
+}
+
+export interface MusterWorkerItem {
+  node_id: string;
+  worker_id: string | null;
+  worker_name: string | null;
+  localized_zone: string;
+  strongest_anchor: string | null;
+  rssi_dbm: number | null;
+  last_heartbeat_at: string | null;
+  age_seconds: number | null;
+  status:
+    | "ACTIVE_UNDERGROUND"
+    | "SOS_CRITICAL"
+    | "UNACCOUNTED"
+    | "SURFACE_MUSTERED"
+    | "WAITING_TELEMETRY";
+  heart_rate_bpm: number | null;
+  spo2_pct: number | null;
+  stel_15m_pct: number;
+  twa_8h_pct: number;
+  heat_fatigue_score: number;
+}
+
+export interface MusterBoardResponse {
+  evacuation_active: boolean;
+  active_underground_count: number;
+  surface_mustered_count: number;
+  unaccounted_count: number;
+  total_tracked_workers: number;
+  workers: MusterWorkerItem[];
+}
+
+export interface IncidentBlackBoxPoint {
+  id: number;
+  timestamp: string;
+  risk_level: RiskLevel;
+  anomaly_score: number | null;
+  readings: Record<string, string | number | boolean | null>;
+  top_contributors: ContributorItem[];
+  precursor_urgency: number | null;
+  hri_status?: string;
+  localized_zone?: string;
+  exposure_and_fatigue?: ExposureAndFatigue;
+}
+
+export interface IncidentBlackBoxResponse {
+  available: boolean;
+  message?: string;
+  alert_id?: number | null;
+  node_id?: string;
+  incident_timestamp?: string | null;
+  severity?: string;
+  title?: string;
+  window_minutes: number;
+  sample_count: number;
+  peak_anomaly_score?: number;
+  localized_zone?: string | null;
+  top_xai_drivers?: ContributorItem[];
+  exposure_and_fatigue?: ExposureAndFatigue;
+  hri_worker_assessment?: HriWorkerAssessment;
+  timeline: IncidentBlackBoxPoint[];
 }

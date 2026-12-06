@@ -1,7 +1,10 @@
 # CORE CUTTERS — Real Hardware & Production Deployment Runbook
 
+**Project:** CORE CUTTERS — AI-Enabled Low-Cost Real-Time Mine Subsidence Monitoring, Prediction & Wearable HRI System (*Amrita Vishwa Vidyapeetham, Nagercoil Campus*)  
 CORE CUTTERS runs strictly in **real-hardware ingestion mode** (`SIM_ENABLED_ON_START=false`).  
-No synthetic packets or mock inbox entries are injected on startup; nodes remain `OFFLINE — WAITING FOR HARDWARE TELEMETRY` until authentic ESP32 / Raspberry Pi 5 gateway packets arrive via `POST /api/v1/telemetry/ingest` authenticated with `X-Device-Key`.
+No synthetic packets or mock inbox entries are injected on startup; nodes remain `OFFLINE — WAITING FOR HARDWARE TELEMETRY` until authentic ESP32 Tunnel Nodes (`Node 1..N`), Smart Helmet (`ESP32-S3-WROOM-1` + `SX1262`), Smart Vest (`ESP32-C3`/`nRF52840` BLE or 4-wire I2C), or Raspberry Pi 5 gateway packets arrive via `POST /api/v1/telemetry/ingest` authenticated with `X-Device-Key`.
+
+Supported calibrated tunnel sensors & power monitoring include: `MQ-4` / `TGS2610-E00` (`ch4_ppm`), `MQ-7` / `ZE16B-CO` (`co_ppm`), `MQ-136` (`h2s_ppm`), electrochemical O₂ (`o2_pct`), `MQ-135`/`MQ-2` (`air_quality_raw`), `JSN-SR04T`/`VL53L0X` (`displacement_mm`), `HX711` load cell (`strain_hx711`), piezo vibration (`piezo_vibration`), `MPU6050`/`SW-520D` (`tilt_deg`), `BME280`/`BME680`/`DHT11`/`DHT22` (`temperature_c`, `humidity_pct`, `pressure_hpa`), local `led_status`/`buzzer_active`, LoRa `lora_rssi`/`lora_snr`, **`12V 5200mAh` + `12V→5V/3.3V` tunnel node power** (`battery_pct`), and **`3.7V 2500mAh` LiPo + `TP4056` + `AMS1117-3.3V` Smart Helmet power** paired with `DS18B20`/`MLX90614` + `MAX30102` + `ESP32-C3`/`nRF52840` BLE / 4-wire I2C vest link.
 
 ---
 
@@ -14,6 +17,11 @@ No synthetic packets or mock inbox entries are injected on startup; nodes remain
 ### Node 2 — Underground Drift Gas (`firmware/node2_esp32/node2_esp32.ino`)
 - **Channels**: `mq2_adc` (GPIO 34), LoRa RA-02 (`NSS` GPIO 5, TDMA slot `[500..950ms]`), Status LED (GPIO 2), Buzzer (GPIO 15). Missing DHT11 sends `null` for `temp_c` / `humidity_pct` so the backend accurately classifies it as `SENSOR_OFFLINE`.
 - **PlatformIO alternative**: `ESP32_NODE2_FIRMWARE/` (`pio run -t upload`).
+
+### Node 3 / Wearable HRI Node — Smart Helmet (`ESP32-S3`) + Smart Vest
+- **Wearable Channels**: `worker_id`, `worker_name`, `helmet_battery_pct`, `vest_link_mode` (`wired_i2c` | `ble_wireless`), `heart_rate_bpm`, `spo2_pct`, `body_temp_c`, `fall_detected`, `sos_pressed` (`GPIO 0`), `local_alarm_active` (`90 dB` buzzer + red LED), plus helmet `ch4_ppm` / `co_ppm` / `h2s_ppm`.
+- Provision in **Hardware & Nodes → Provision New Monitoring Node** with profile `wearable_hri` (e.g., `helmet_01`), and verify HRI downlink dispatch via `POST /api/v1/commands/dispatch` (`EVACUATE_BUZZER`, `LED_STROBE_WARN`, `ACK_SOS_RESCUE_DISPATCHED`, `SAFE_ALL_CLEAR`).
+- See [EASYEDA_PCB_AND_FIELD_GUIDE.md](EASYEDA_PCB_AND_FIELD_GUIDE.md) for full 2-layer PCB netlist, voltage dividers, Zener clamp, and pre-power multimeter checklist.
 
 ### Configure Before Flashing (Arduino IDE 2.x or `arduino-cli`)
 Edit the top of both `.ino` sketches:
@@ -122,3 +130,11 @@ curl -fsS http://127.0.0.1:8000/health
 ```powershell
 .\start-dev.ps1
 ```
+
+---
+
+## 5. RSSI Zone Localization, Digital Tag-Board Muster & Incident Black-Box
+
+- **Anchor Triangulation Payload**: Smart Helmet packets may include `"anchor_rssi_map": {"node_1_portal": -92, "node_3_deep_face": -63}` and `"lora_snr"` alongside `"lora_rssi"` so the backend assigns underground sector zones (`Portal / Zone A`, `Mid-Shaft / Zone B`, `Deep Face / Zone C`, or `Surface Mustered`) even where GPS does not penetrate rock.
+- **Digital Tag-Board Muster (`GET /api/v1/ops/muster`)**: Tracks `active_underground_count`, `surface_mustered_count`, `unaccounted_count`, `evacuation_active`, cumulative **15-min STEL / 8-hr TWA** gas exposure dose percentages, and physiological **Heat-Fatigue Score (0–100)**.
+- **Incident Black-Box (`GET /api/v1/ops/incident-blackbox`)**: Automatically preserves the 10-minute pre-incident timeline of telemetry packets, XAI drivers, localized zone, and cumulative dose whenever any node escalates to `CRITICAL`.

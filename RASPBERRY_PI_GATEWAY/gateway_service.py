@@ -192,6 +192,8 @@ def validate_topic_packet(topic: str, payload: bytes, config: GatewayConfig) -> 
     required = ("message_id", "node_id", "packet_seq", "timestamp", "firmware_version", "readings")
     if any(key not in packet for key in required):
         raise ValueError("Telemetry packet is missing a required field.")
+    if "node_type" in packet and packet["node_type"] not in ("tunnel", "wearable"):
+        raise ValueError("node_type must be 'tunnel' or 'wearable'.")
     if packet["node_id"] != parts[4]:
         raise ValueError("MQTT topic node does not match the packet node_id.")
     if not isinstance(packet["readings"], dict):
@@ -265,10 +267,18 @@ def poll_and_ack_commands(
         if executor is not None:
             executor(cmd)
         else:
+            cmd_name = str(cmd.get("command") or "").upper()
+            hri_mode = "HRI_WEARABLE_FEEDBACK" if cmd_name in {
+                "EVACUATE_BUZZER",
+                "LED_STROBE_WARN",
+                "ACK_SOS_RESCUE_DISPATCHED",
+                "SAFE_ALL_CLEAR",
+            } else "RELAY_ACTUATION"
             LOG.info(
-                "Executing downlink relay command #%s [%s] for node=%s",
+                "Executing %s downlink command #%s [%s] for node=%s via LoRa gateway",
+                hri_mode,
                 cmd_id,
-                cmd.get("command"),
+                cmd_name,
                 cmd.get("node_id"),
             )
         ack_resp = http_client.post(

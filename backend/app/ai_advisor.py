@@ -53,6 +53,8 @@ def _build_local_advisory(
     cross = exp.get("cross_node", {})
     offline = exp.get("offline_sensors", [])
     faults = exp.get("fault_sensors", [])
+    prec = exp.get("precursor_dynamics", {})
+    hri = exp.get("hri_worker_assessment", {})
     rf_prob = exp.get("rf_probability")
     rf_cls = exp.get("rf_predicted_class", risk)
     is_sim = packet.get("is_simulated", True)
@@ -68,6 +70,10 @@ def _build_local_advisory(
     else:
         actions.append("Wait for at least 10 baseline packets before anomaly scoring activates.")
 
+    if prec.get("precursor_active"):
+        actions.append(str(prec.get("summary") or "Sustained 5m/15m precursor acceleration active."))
+    if hri.get("compound_hazards"):
+        actions.extend(hri.get("recommended_actions", [])[:2])
     if offline:
         actions.append(f"Hardware offline ({', '.join(offline)}): excluded from scoring until physical replacement.")
     if faults:
@@ -153,6 +159,8 @@ def _build_gemini_prompt_payload(
             "noise_filtered_channels": exp.get("noise_filtered_channels", []),
         },
         "top_contributing_sensors": exp.get("top_contributors", [])[:4],
+        "precursor_dynamics": exp.get("precursor_dynamics", {}),
+        "hri_worker_assessment": exp.get("hri_worker_assessment", {}),
         "sensor_health_flags": packet.get("health", {}).get("sensors", {}),
         "trend_10_frames": trend,
         "cited_mining_sops": citations or [],

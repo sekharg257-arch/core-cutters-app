@@ -299,6 +299,8 @@ export function NodeCard({
                 ? `Last packet: ${new Date(packet.timestamp).toLocaleTimeString()} (${elapsedSec}s ago)`
                 : "Last packet: NONE"}
               {loraRssiLabel ? ` • LoRa RSSI: ${loraRssiLabel}` : ""}
+              {typeof (r.lora_snr ?? r.snr_db) === "number" ? ` • SNR: ${Number(r.lora_snr ?? r.snr_db).toFixed(1)} dB` : ""}
+              {typeof r.battery_pct === "number" ? ` • Batt: ${Number(r.battery_pct).toFixed(0)}%` : ""}
               {deviceStatus?.gateway_status ? ` • GW: ${deviceStatus.gateway_status}` : ""}
             </p>
           </div>
@@ -325,6 +327,11 @@ export function NodeCard({
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
               <Wrench className="w-3 h-3 shrink-0" />
               CHECK PIN ({checkPinCount})
+            </span>
+          )}
+          {packet?.explainability.precursor_dynamics?.precursor_active && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-violet-500/20 text-violet-300 border border-violet-500/40">
+              5m/15m PRECURSOR ({packet.explainability.precursor_dynamics.overall_urgency.toFixed(2)})
             </span>
           )}
           {packet && !dataIsStale && <RiskBadge level={packet.risk_level} />}
@@ -452,12 +459,27 @@ export function NodeCard({
           <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-4">
               <span className="flex items-center gap-1.5">
-                <Lightbulb className={`w-4 h-4 ${r.led_state ? "text-amber-400" : "text-slate-400"}`} />
-                LED: <strong>{r.led_state ? "ON" : "OFF"}</strong>
+                <Lightbulb
+                  className={`w-4 h-4 ${
+                    Boolean(r.led_status ?? r.led_state) && String(r.led_status ?? "").toUpperCase() !== "OFF"
+                      ? "text-amber-400"
+                      : "text-slate-400"
+                  }`}
+                />
+                LED:{" "}
+                <strong>
+                  {typeof r.led_status === "string"
+                    ? r.led_status.toUpperCase()
+                    : Boolean(r.led_status ?? r.led_state)
+                      ? "ON"
+                      : "OFF"}
+                </strong>
               </span>
               <span className="flex items-center gap-1.5">
-                <Volume2 className={`w-4 h-4 ${r.buzzer_state ? "text-rose-500" : "text-slate-400"}`} />
-                Buzzer: <strong>{r.buzzer_state ? "ACTIVE" : "OFF"}</strong>
+                <Volume2
+                  className={`w-4 h-4 ${Boolean(r.buzzer_active ?? r.buzzer_state) ? "text-rose-500" : "text-slate-400"}`}
+                />
+                Buzzer: <strong>{Boolean(r.buzzer_active ?? r.buzzer_state) ? "ACTIVE" : "OFF"}</strong>
               </span>
               <span className="inline-flex items-center gap-1 text-slate-400 font-mono">
                 <Clock className="w-3.5 h-3.5" />
@@ -471,6 +493,11 @@ export function NodeCard({
               </strong>
             </div>
           </div>
+          {packet.explainability.precursor_dynamics?.precursor_active && (
+            <div className="mt-2 px-3 py-1.5 rounded-lg bg-violet-500/10 border border-violet-500/30 text-[11px] font-mono text-violet-300">
+              <strong>Early Precursor:</strong> {packet.explainability.precursor_dynamics.summary}
+            </div>
+          )}
         </>
       )}
     </div>

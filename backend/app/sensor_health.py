@@ -44,6 +44,17 @@ PHYSICAL_BOUNDS: dict[str, tuple[float, float]] = {
     "gyro_x": (-2000.0, 2000.0),
     "gyro_y": (-2000.0, 2000.0),
     "gyro_z": (-2000.0, 2000.0),
+    "ch4_ppm": (0.0, 100000.0),
+    "co_ppm": (0.0, 5000.0),
+    "h2s_ppm": (0.0, 1000.0),
+    "o2_pct": (0.0, 30.0),
+    "displacement_mm": (0.0, 5000.0),
+    "temperature_c": (-20.0, 60.0),
+    "pressure_hpa": (300.0, 1200.0),
+    "tilt_deg": (-180.0, 180.0),
+    "heart_rate_bpm": (25.0, 250.0),
+    "spo2_pct": (40.0, 100.0),
+    "body_temp_c": (25.0, 45.0),
 }
 
 # Default sensor operating states matching current physical inventory
@@ -62,6 +73,13 @@ DEFAULT_SENSOR_STATUS: dict[str, dict[str, str]] = {
     "node_2": {
         "mq2_adc": "ACTIVE",
         "dht11": "NOT_INSTALLED",
+    },
+    "wearable_hri": {
+        "mq2_adc": "ACTIVE",
+        "heart_rate_bpm": "ACTIVE",
+        "spo2_pct": "ACTIVE",
+        "body_temp_c": "ACTIVE",
+        "mpu6050": "ACTIVE",
     },
 }
 

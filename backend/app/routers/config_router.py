@@ -76,11 +76,12 @@ def provision_node(
         site = db.query(Site).filter(Site.org_id == current_user.org_id).first()
     site_id = site.id if site else 1
 
-    sensor_template = (
-        dict(DEFAULT_SENSOR_STATUS["node_1"])
-        if payload.profile == "structural_gas"
-        else {"mq2_adc": "ACTIVE", "dht11": "ACTIVE"}
-    )
+    if payload.profile == "structural_gas":
+        sensor_template = dict(DEFAULT_SENSOR_STATUS["node_1"])
+    elif payload.profile == "wearable_hri":
+        sensor_template = dict(DEFAULT_SENSOR_STATUS["wearable_hri"])
+    else:
+        sensor_template = {"mq2_adc": "ACTIVE", "dht11": "ACTIVE"}
     row = NodeConfig(
         node_id=payload.node_id,
         org_id=current_user.org_id,

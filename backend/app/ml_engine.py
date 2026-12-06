@@ -1,5 +1,6 @@
 """Hybrid ML anomaly engine: signal denoising, supervised Random Forest + IsolationForest/PCA/Z."""
 
+from datetime import datetime, timezone
 from functools import lru_cache
 import json
 import math
@@ -9,7 +10,7 @@ from typing import Any
 import joblib
 import numpy as np
 
-from .forecaster import analyze_piezo_fft
+from .forecaster import _linear_slope, analyze_piezo_fft
 from .rf_forest import predict_forest_proba
 
 
@@ -18,6 +19,43 @@ MODEL_NAME = "Hybrid RF + IsolationForest"
 MODEL_VERSION = "3.0.0"
 DISCLAIMER = "Early-warning anomaly indicator only; does not predict exact mine-collapse timing."
 ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
+
+DEFAULT_SAMPLE_INTERVAL_MINUTES = 2.5 / 60.0
+PRECURSOR_SHORT_HORIZON_MINUTES = 5.0
+PRECURSOR_LONG_HORIZON_MINUTES = 15.0
+
+# Configurable early-recall sensitivity and precursor calibration knobs.
+EARLY_RECALL_CONFIG: dict[str, float] = {
+    "sensitivity_multiplier": 1.0,
+    "warning_score_boost_max": 28.0,
+    "precursor_warning_urgency": 0.58,
+    "precursor_critical_urgency": 0.92,
+    "multi_domain_drift_z": 2.4,
+    "warning_threshold_scale": 0.90,
+}
+
+# Precursor channel specs: (hazard_direction, min_rate_per_min, min_net_shift, hard_critical_cutoff, pinned_fault_guard)
+# direction = +1 means rising values increase hazard; -1 means falling values increase hazard (roof sag).
+_PRECURSOR_CHANNEL_SPECS: dict[str, tuple[float, float, float, float, bool]] = {
+    "mq4_adc": (1.0, 14.0, 55.0, 2400.0, True),
+    "mq2_adc": (1.0, 14.0, 50.0, 2200.0, True),
+    "mq135_adc": (1.0, 12.0, 50.0, 1900.0, True),
+    "ch4_ppm": (1.0, 25.0, 120.0, 5000.0, False),
+    "co_ppm": (1.0, 2.0, 8.0, 50.0, False),
+    "h2s_ppm": (1.0, 0.5, 2.0, 15.0, False),
+    "distance_cm": (-1.0, 0.25, 2.2, 155.0, True),
+    "displacement_mm": (1.0, 1.5, 12.0, 250.0, False),
+    "hx711_raw": (1.0, 220.0, 1400.0, 165000.0, False),
+    "strain_hx711": (1.0, 220.0, 1400.0, 165000.0, False),
+    "piezo_adc": (1.0, 16.0, 55.0, 2200.0, True),
+    "piezo_vibration": (1.0, 16.0, 55.0, 2200.0, True),
+    "tilt_deg": (1.0, 0.5, 3.0, 25.0, False),
+    "accel_mag": (1.0, 0.02, 0.06, 0.45, False),
+    "gyro_mag": (1.0, 0.75, 2.5, 25.0, False),
+    "heart_rate_bpm": (1.0, 2.0, 12.0, 145.0, True),
+    "spo2_pct": (-1.0, 0.25, 2.0, 90.0, True),
+    "body_temp_c": (1.0, 0.1, 0.8, 39.5, True),
+}
 
 
 @lru_cache(maxsize=1)
@@ -67,13 +105,23 @@ FEATURE_LABELS: dict[str, tuple[str, str]] = {
     "mq4_adc": ("MQ-4 Methane ADC", "gas"),
     "mq135_adc": ("MQ-135 Air Quality ADC", "gas"),
     "mq2_adc": ("MQ-2 Flammable/Smoke ADC", "gas"),
+    "ch4_ppm": ("CH4 Concentration (ppm)", "gas"),
+    "co_ppm": ("CO Concentration (ppm)", "gas"),
+    "h2s_ppm": ("H2S Concentration (ppm)", "gas"),
     "temp_c": ("DHT11 Temperature (C)", "environment"),
     "humidity_pct": ("DHT11 Humidity (%)", "environment"),
     "piezo_adc": ("Piezo Vibration ADC", "structural"),
+    "piezo_vibration": ("Piezo Microseismic Vibration", "structural"),
     "hx711_raw": ("HX711 Load/Strain Raw", "structural"),
+    "strain_hx711": ("HX711 Roof Support Strain", "structural"),
     "distance_cm": ("Ultrasonic Displacement (cm)", "structural"),
+    "displacement_mm": ("Roof Displacement (mm)", "structural"),
+    "tilt_deg": ("Structural Tilt Angle (deg)", "structural"),
     "accel_mag": ("MPU6050 Acceleration Magnitude (g)", "structural"),
     "gyro_mag": ("MPU6050 Gyroscope Magnitude (dps)", "structural"),
+    "heart_rate_bpm": ("Miner Heart Rate (BPM)", "environment"),
+    "spo2_pct": ("Miner Blood Oxygen SpO2 (%)", "environment"),
+    "body_temp_c": ("Miner Body Temperature (C)", "environment"),
 }
 
 
@@ -258,6 +306,15 @@ def extract_feature_vector(
         if healthy("sw520d_tilt"):
             tilt_triggered = bool(readings.get("tilt_detected"))
 
+    # Additional calibrated gas and wearable physiological channels when explicitly provided
+    for opt_key in ("ch4_ppm", "co_ppm", "h2s_ppm", "heart_rate_bpm", "spo2_pct", "body_temp_c"):
+        if opt_key in readings:
+            st = health_sensors.get(opt_key, {}).get("status")
+            if st is None or st in ("GOOD", "DEGRADED", "STALE"):
+                ov = _to_float(readings.get(opt_key))
+                if ov is not None:
+                    features[opt_key] = ov
+
     return features, tilt_triggered
 
 
@@ -372,6 +429,298 @@ def _denoise_features(
             smoothed_feats[k] = 0.85 * val + 0.15 * ema
 
     return smoothed_feats, filtered_channels
+
+
+def _parse_optional_timestamp(ts: Any) -> datetime | None:
+    if isinstance(ts, datetime):
+        return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+    if isinstance(ts, str) and ts.strip():
+        try:
+            dt = datetime.fromisoformat(ts.strip().replace("Z", "+00:00"))
+            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            return None
+    return None
+
+
+def _is_valid_precursor_value(channel: str, val: Any, health_sensors: dict[str, dict[str, Any]]) -> float | None:
+    """Return finite numeric reading for precursor calculation, excluding NULL/NaN/fault/pinned values."""
+    sensor_key_map = {
+        "distance_cm": "ultrasonic_cm",
+        "accel_mag": "mpu6050",
+        "gyro_mag": "mpu6050",
+    }
+    h_key = sensor_key_map.get(channel, channel)
+    h_status = health_sensors.get(h_key, {}).get("status")
+    if h_status in ("FAULT", "SENSOR_OFFLINE", "NOT_INSTALLED", "PIEZO_DISCONNECTED"):
+        return None
+    fval = _to_float(val)
+    if fval is None:
+        return None
+    _, _, _, _, pinned_guard = _PRECURSOR_CHANNEL_SPECS[channel]
+    if pinned_guard and fval in (0.0, 4095.0, -1.0):
+        return None
+    if channel == "hx711_raw" and fval == -1.0:
+        return None
+    return fval
+
+
+def _window_slope_and_accel(t_arr: np.ndarray, v_arr: np.ndarray) -> tuple[float, float]:
+    """Compute first derivative (units/min) and second derivative (units/min^2) on a window."""
+    if len(t_arr) < 2 or float(np.ptp(t_arr)) < 1e-6:
+        return 0.0, 0.0
+    slope = _linear_slope(t_arr, v_arr)
+    if len(t_arr) < 4:
+        return float(slope), 0.0
+    mid = max(2, len(t_arr) // 2)
+    v_early = _linear_slope(t_arr[:mid], v_arr[:mid])
+    v_late = _linear_slope(t_arr[mid - 1:], v_arr[mid - 1:])
+    dt_span = max(0.05, 0.5 * (float(t_arr[-1]) - float(t_arr[0])))
+    accel = (v_late - v_early) / dt_span
+    return float(slope), float(accel)
+
+
+def _empty_precursor_dynamics() -> dict[str, Any]:
+    return {
+        "horizon_minutes": [5, 15],
+        "timestamp_mode": "sample_window_fallback",
+        "overall_urgency": 0.0,
+        "precursor_active": False,
+        "pre_threshold_lead": False,
+        "accelerating_channels": [],
+        "leading_driver": None,
+        "max_slope_5m": 0.0,
+        "max_slope_15m": 0.0,
+        "max_accel_5m": 0.0,
+        "max_accel_15m": 0.0,
+        "summary": "No sustained accelerating pre-accident precursor trend detected.",
+        "channels": {},
+    }
+
+
+def _extract_precursor_dynamics(
+    denoised_feats: dict[str, float],
+    history_records: list[dict[str, Any]],
+    health_sensors: dict[str, dict[str, Any]],
+    packet_timestamp: datetime | str | None = None,
+    thresholds: dict[str, float] | None = None,
+    raw_readings: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """
+    Compute 5-minute and 15-minute multi-horizon slope (1st derivative) and acceleration
+    (2nd derivative) precursors across hazard channels using real timestamps when available
+    and falling back safely to sample-window spacing when timestamps are absent or uniform.
+    """
+    thresholds = thresholds or {}
+    sensitivity = float(
+        thresholds.get("early_recall_sensitivity", EARLY_RECALL_CONFIG["sensitivity_multiplier"])
+    )
+    warn_urgency_cutoff = float(
+        thresholds.get("precursor_warning_urgency", EARLY_RECALL_CONFIG["precursor_warning_urgency"])
+    )
+
+    records_with_curr: list[tuple[datetime | None, dict[str, Any], dict[str, dict[str, Any]]]] = []
+    for rec in history_records:
+        records_with_curr.append(
+            (
+                _parse_optional_timestamp(rec.get("timestamp")),
+                rec.get("readings", {}),
+                rec.get("health", {}).get("sensors", {}),
+            )
+        )
+    # Current frame uses denoised healthy values merged with calibrated/HRI readings
+    curr_readings: dict[str, Any] = {**(raw_readings or {}), **denoised_feats}
+    records_with_curr.append((_parse_optional_timestamp(packet_timestamp), curr_readings, health_sensors))
+
+    parsed_ts = [item[0] for item in records_with_curr]
+    valid_ts = [ts for ts in parsed_ts if ts is not None]
+    using_real_timestamps = False
+    t_all_min: list[float] = []
+
+    if len(valid_ts) >= max(4, len(records_with_curr) // 2) and parsed_ts[-1] is not None:
+        span_sec = (max(valid_ts) - min(valid_ts)).total_seconds()
+        if span_sec >= 1.0:
+            using_real_timestamps = True
+            t0 = valid_ts[0]
+            last_t = 0.0
+            for idx, ts in enumerate(parsed_ts):
+                if ts is not None:
+                    val_t = (ts - t0).total_seconds() / 60.0
+                    last_t = max(last_t, val_t)
+                    t_all_min.append(val_t)
+                else:
+                    est_t = idx * DEFAULT_SAMPLE_INTERVAL_MINUTES
+                    last_t = max(last_t, est_t)
+                    t_all_min.append(last_t)
+
+    if not using_real_timestamps:
+        t_all_min = [idx * DEFAULT_SAMPLE_INTERVAL_MINUTES for idx in range(len(records_with_curr))]
+
+    channel_metrics: dict[str, dict[str, Any]] = {}
+    accelerating_channels: list[str] = []
+    max_urgency = 0.0
+    leading_driver: str | None = None
+    any_below_crit_lead = False
+    max_abs_slope_5m = 0.0
+    max_abs_slope_15m = 0.0
+    max_abs_accel_5m = 0.0
+    max_abs_accel_15m = 0.0
+
+    for ch, (direction, min_rate, min_shift, crit_cutoff, _) in _PRECURSOR_CHANNEL_SPECS.items():
+        pts: list[tuple[float, float, float]] = []  # (t_min, trend_val, raw_val)
+        for idx, (_, rd, hs) in enumerate(records_with_curr):
+            raw_v: Any
+            if ch in ("accel_mag", "gyro_mag") and ch not in rd:
+                axes = ("accel_x", "accel_y", "accel_z") if ch == "accel_mag" else ("gyro_x", "gyro_y", "gyro_z")
+                axis_vals = [_to_float(rd.get(a)) for a in axes]
+                if any(av is None for av in axis_vals):
+                    raw_v = None
+                else:
+                    raw_v = math.sqrt(sum(float(av) ** 2 for av in axis_vals if av is not None))
+            else:
+                raw_v = rd.get(ch)
+
+            v_clean = _is_valid_precursor_value(ch, raw_v, hs)
+            if v_clean is None:
+                continue
+            trend_v = abs(v_clean - 1.0) if ch == "accel_mag" else v_clean
+            pts.append((t_all_min[idx], trend_v, v_clean))
+
+        if len(pts) < 4:
+            continue
+
+        t_arr = np.asarray([p[0] for p in pts], dtype=float)
+        v_arr = np.asarray([p[1] for p in pts], dtype=float)
+        raw_latest = pts[-1][2]
+
+        if using_real_timestamps:
+            t_end = float(t_arr[-1])
+            mask_5 = t_arr >= (t_end - PRECURSOR_SHORT_HORIZON_MINUTES)
+            mask_15 = t_arr >= (t_end - PRECURSOR_LONG_HORIZON_MINUTES)
+            idx_5 = np.where(mask_5)[0]
+            idx_15 = np.where(mask_15)[0]
+            if len(idx_5) < 4:
+                t5, v5 = t_arr[-min(4, len(t_arr)):], v_arr[-min(4, len(v_arr)):]
+            else:
+                t5, v5 = t_arr[idx_5], v_arr[idx_5]
+            if len(idx_15) < 4:
+                t15, v15 = t_arr[-min(12, len(t_arr)):], v_arr[-min(12, len(v_arr)):]
+            else:
+                t15, v15 = t_arr[idx_15], v_arr[idx_15]
+        else:
+            short_n = max(4, min(len(pts), max(4, len(pts) // 3)))
+            t5, v5 = t_arr[-short_n:], v_arr[-short_n:]
+            t15, v15 = t_arr[-min(48, len(pts)):], v_arr[-min(48, len(pts)):]
+
+        slope_5m, accel_5m = _window_slope_and_accel(t5, v5)
+        slope_15m, accel_15m = _window_slope_and_accel(t15, v15)
+
+        s5 = slope_5m * direction
+        s15 = slope_15m * direction
+        a5 = accel_5m * direction
+        a15 = accel_15m * direction
+
+        # Estimate empirical noise floor from baseline portion of the 15m window
+        base_split = max(3, len(v15) - max(3, len(v15) // 3))
+        v_base_slice = v15[:base_split]
+        v_base_med = float(np.median(v_base_slice))
+        v_base_mad = float(np.median(np.abs(v_base_slice - v_base_med)))
+        v_base_sigma = max(v_base_mad * 1.4826, float(np.std(v_base_slice)))
+        span_5 = max(0.20, float(t5[-1] - t5[0]))
+        span_15 = max(0.35, float(t15[-1] - t15[0]))
+
+        val_noise = max(2.2 * v_base_sigma, min_shift)
+        rate_noise_5 = max(min_rate, val_noise / max(0.25, span_5))
+        rate_noise_15 = max(min_rate, val_noise / max(0.50, span_15))
+        accel_noise_5 = max(min_rate, rate_noise_5 / max(0.25, 0.5 * span_5))
+        accel_noise_15 = max(min_rate * 0.5, rate_noise_15 / max(0.50, 0.5 * span_15))
+
+        net_shift = (float(v_arr[-1]) - v_base_med) * direction
+        slope_ok = (s5 > rate_noise_5 * 0.75) or (s15 > rate_noise_15 * 0.85)
+        accel_ok = (
+            (a5 > accel_noise_5 * 0.35)
+            or (a15 > accel_noise_15 * 0.45)
+            or (s15 > rate_noise_15 * 0.65 and s5 > s15 * 1.15)
+        )
+        # Check directional acceleration: both velocity + acceleration trending in hazard direction
+        accelerating = bool(slope_ok and accel_ok and net_shift > val_noise)
+
+        if max(s5, s15) > 0.0 and net_shift > val_noise * 0.85:
+            slope_strength = max(s5 / (rate_noise_5 * 2.0), s15 / (rate_noise_15 * 2.0))
+            accel_strength = max(0.0, a5 / (accel_noise_5 * 1.25), a15 / (accel_noise_15 * 1.25))
+            steep_bonus = 0.14 if (s15 > 0.0 and s5 > s15 * 1.15) else 0.0
+            raw_urgency = (
+                0.55 * min(1.5, slope_strength)
+                + 0.45 * min(1.5, accel_strength)
+                + steep_bonus
+            ) * sensitivity
+            if not accelerating:
+                raw_urgency = min(0.42 * sensitivity, raw_urgency * 0.55)
+            ch_urgency = round(min(1.5, max(0.0, raw_urgency)), 3)
+        else:
+            ch_urgency = 0.0
+
+        below_crit = bool(
+            (direction > 0 and raw_latest < crit_cutoff)
+            or (direction < 0 and raw_latest > crit_cutoff)
+        )
+        if accelerating:
+            accelerating_channels.append(ch)
+            if below_crit:
+                any_below_crit_lead = True
+
+        if ch_urgency > max_urgency:
+            max_urgency = ch_urgency
+            leading_driver = ch
+
+        max_abs_slope_5m = max(max_abs_slope_5m, abs(slope_5m))
+        max_abs_slope_15m = max(max_abs_slope_15m, abs(slope_15m))
+        max_abs_accel_5m = max(max_abs_accel_5m, abs(accel_5m))
+        max_abs_accel_15m = max(max_abs_accel_15m, abs(accel_15m))
+
+        channel_metrics[ch] = {
+            "slope_5m": round(slope_5m, 4),
+            "slope_15m": round(slope_15m, 4),
+            "accel_5m": round(accel_5m, 4),
+            "accel_15m": round(accel_15m, 4),
+            "urgency": ch_urgency,
+            "accelerating": accelerating,
+            "below_critical_cutoff": below_crit,
+            "samples": len(pts),
+        }
+
+    # Combine peak urgency with multi-channel precursor synergy
+    multi_channel_bonus = 0.12 if len(accelerating_channels) >= 2 else 0.0
+    overall_urgency = round(min(1.5, max_urgency + multi_channel_bonus), 3)
+    precursor_active = bool(accelerating_channels and overall_urgency >= warn_urgency_cutoff)
+    pre_threshold_lead = bool(precursor_active and any_below_crit_lead)
+
+    if precursor_active and leading_driver is not None:
+        ld_label = FEATURE_LABELS.get(leading_driver, (leading_driver, "structural"))[0]
+        ld_m = channel_metrics[leading_driver]
+        summary = (
+            f"Pre-threshold accelerating trend on {ld_label} "
+            f"(slope_5m={ld_m['slope_5m']:+.2f}/min, accel_5m={ld_m['accel_5m']:+.2f}/min², "
+            f"urgency={overall_urgency:.2f})."
+        )
+    else:
+        summary = "No sustained accelerating pre-accident precursor trend detected."
+
+    return {
+        "horizon_minutes": [5, 15],
+        "timestamp_mode": "real_timestamps" if using_real_timestamps else "sample_window_fallback",
+        "overall_urgency": overall_urgency,
+        "precursor_active": precursor_active,
+        "pre_threshold_lead": pre_threshold_lead,
+        "accelerating_channels": accelerating_channels,
+        "leading_driver": leading_driver,
+        "max_slope_5m": round(max_abs_slope_5m, 4),
+        "max_slope_15m": round(max_abs_slope_15m, 4),
+        "max_accel_5m": round(max_abs_accel_5m, 4),
+        "max_accel_15m": round(max_abs_accel_15m, 4),
+        "summary": summary,
+        "channels": channel_metrics,
+    }
 
 
 def _extract_rolling_temporal_features(
@@ -604,12 +953,24 @@ def _compute_feature_attributions(
 
 def _extract_worker_vitals(readings: dict[str, Any]) -> tuple[dict[str, Any] | None, bool, bool]:
     """Evaluate optional Smart Miner Helmet/Vest vitals cleanly without affecting RF channels."""
-    w_hr = _to_float(readings.get("worker_hr_bpm"))
-    w_spo2 = _to_float(readings.get("worker_spo2_pct"))
-    w_temp = _to_float(readings.get("worker_body_temp_c"))
-    w_fall = bool(readings.get("worker_fall_detected", False))
-    w_sos = bool(readings.get("worker_sos_active", False))
-    if not (any(v is not None for v in (w_hr, w_spo2, w_temp)) or w_fall or w_sos):
+    w_hr = _to_float(readings.get("heart_rate_bpm") if readings.get("heart_rate_bpm") is not None else readings.get("worker_hr_bpm"))
+    w_spo2 = _to_float(readings.get("spo2_pct") if readings.get("spo2_pct") is not None else readings.get("worker_spo2_pct"))
+    w_temp = _to_float(readings.get("body_temp_c") if readings.get("body_temp_c") is not None else readings.get("worker_body_temp_c"))
+    w_fall = bool(readings.get("fall_detected") or readings.get("worker_fall_detected"))
+    w_sos = bool(readings.get("sos_pressed") or readings.get("worker_sos_active"))
+    worker_id = str(readings["worker_id"]).strip() if readings.get("worker_id") else None
+    worker_name = str(readings["worker_name"]).strip() if readings.get("worker_name") else None
+    battery_pct = _to_float(readings.get("helmet_battery_pct") if readings.get("helmet_battery_pct") is not None else readings.get("battery_pct"))
+    link_mode = str(readings["vest_link_mode"]).strip() if readings.get("vest_link_mode") else None
+    local_alarm = bool(readings.get("local_alarm_active", False) or readings.get("buzzer_state", False))
+
+    if not (
+        any(v is not None for v in (w_hr, w_spo2, w_temp))
+        or w_fall
+        or w_sos
+        or worker_id
+        or worker_name
+    ):
         return None, False, False
 
     worker_critical = bool(
@@ -617,20 +978,347 @@ def _extract_worker_vitals(readings: dict[str, Any]) -> tuple[dict[str, Any] | N
         or w_fall
         or (w_spo2 is not None and w_spo2 < 90.0)
         or (w_hr is not None and w_hr >= 145.0)
+        or (w_temp is not None and w_temp >= 39.5)
     )
     worker_warning = bool(
         not worker_critical
-        and ((w_spo2 is not None and w_spo2 < 94.0) or (w_hr is not None and w_hr >= 115.0))
+        and (
+            (w_spo2 is not None and w_spo2 < 94.0)
+            or (w_hr is not None and w_hr >= 115.0)
+            or (w_temp is not None and w_temp >= 38.2)
+        )
     )
     vitals = {
+        "worker_id": worker_id,
+        "worker_name": worker_name,
+        "helmet_battery_pct": battery_pct,
+        "vest_link_mode": link_mode,
+        "local_alarm_active": local_alarm,
         "heart_rate_bpm": w_hr,
         "spo2_pct": w_spo2,
         "body_temp_c": w_temp,
         "fall_detected": w_fall,
         "sos_active": w_sos,
+        "sos_pressed": w_sos,
         "status": "CRITICAL" if worker_critical else ("WARNING" if worker_warning else "SAFE"),
     }
     return vitals, worker_critical, worker_warning
+
+
+def estimate_rssi_tunnel_zone(node_id: str, readings: dict[str, Any]) -> dict[str, Any]:
+    """Estimate underground tunnel sector from LoRa anchor RSSI map or primary gateway link."""
+    if str(readings.get("muster_status") or "").strip().upper() == "SURFACE_MUSTERED":
+        return {
+            "localized_zone": "Surface Mustered",
+            "strongest_anchor": "surface_portal_gate",
+            "anchor_rssi_dbm": _to_float(readings.get("lora_rssi") if readings.get("lora_rssi") is not None else readings.get("rssi_dbm")),
+            "lora_snr": _to_float(readings.get("lora_snr") if readings.get("lora_snr") is not None else readings.get("snr_db")),
+            "method": "explicit_surface_muster",
+        }
+
+    anchor_map = readings.get("anchor_rssi_map")
+    strongest_anchor: str | None = None
+    strongest_rssi: float | None = None
+    method = "gateway_rssi_tier"
+
+    if isinstance(anchor_map, dict) and anchor_map:
+        best_val = -999.0
+        for anchor_id, raw_val in anchor_map.items():
+            val = _to_float(raw_val)
+            if val is not None and val > best_val:
+                best_val = val
+                strongest_anchor = str(anchor_id).strip()
+                strongest_rssi = val
+        if strongest_anchor is not None:
+            method = "anchor_rssi_triangulation"
+
+    if strongest_rssi is None:
+        strongest_rssi = _to_float(readings.get("lora_rssi") if readings.get("lora_rssi") is not None else readings.get("rssi_dbm"))
+        strongest_anchor = strongest_anchor or node_id
+
+    snr_val = _to_float(readings.get("lora_snr") if readings.get("lora_snr") is not None else readings.get("snr_db"))
+
+    anchor_low = (strongest_anchor or "").lower()
+    if method == "anchor_rssi_triangulation":
+        if any(tag in anchor_low for tag in ("portal", "surface", "node_1", "zone_a", "entry")):
+            zone = "Portal / Zone A"
+        elif any(tag in anchor_low for tag in ("mid", "node_2", "zone_b", "drift", "shaft")):
+            zone = "Mid-Shaft / Zone B"
+        elif any(tag in anchor_low for tag in ("deep", "face", "node_3", "node_4", "zone_c")):
+            zone = "Deep Face / Zone C"
+        elif strongest_rssi is not None and strongest_rssi >= -62.0:
+            zone = "Portal / Zone A"
+        elif strongest_rssi is not None and strongest_rssi >= -82.0:
+            zone = "Mid-Shaft / Zone B"
+        else:
+            zone = "Deep Face / Zone C"
+    elif strongest_rssi is not None:
+        if strongest_rssi >= -62.0:
+            zone = "Portal / Zone A"
+        elif strongest_rssi >= -82.0:
+            zone = "Mid-Shaft / Zone B"
+        else:
+            zone = "Deep Face / Zone C"
+    else:
+        if "node_1" in anchor_low or "surface" in anchor_low:
+            zone = "Portal / Zone A"
+        elif "node_2" in anchor_low:
+            zone = "Mid-Shaft / Zone B"
+        else:
+            zone = "Unlocalized (No RSSI)"
+
+    return {
+        "localized_zone": zone,
+        "strongest_anchor": strongest_anchor,
+        "anchor_rssi_dbm": round(strongest_rssi, 1) if strongest_rssi is not None else None,
+        "lora_snr": round(snr_val, 1) if snr_val is not None else None,
+        "method": method,
+    }
+
+
+def _compute_exposure_and_fatigue(
+    readings: dict[str, Any],
+    history_records: list[dict[str, Any]] | None = None,
+    packet_timestamp: Any = None,
+) -> dict[str, Any]:
+    """
+    Compute rolling 15-min STEL and 8-hr TWA toxic gas dose (%) plus physiological Heat-Fatigue Score (0-100).
+    Uses safe ACGIH/DGMS reference ceilings without ever coercing missing sensors to 0.
+    """
+    history_records = history_records or []
+    curr_ts = _parse_optional_timestamp(packet_timestamp) or _parse_optional_timestamp(readings.get("timestamp"))
+
+    # Build chronological series of valid gas samples (timestamp_min_ago, co_ppm, h2s_ppm, ch4_ppm)
+    samples: list[tuple[float, float | None, float | None, float | None]] = []
+    for rec in history_records:
+        r = rec.get("readings") or {}
+        co = _to_float(r.get("co_ppm"))
+        h2s = _to_float(r.get("h2s_ppm"))
+        ch4 = _to_float(r.get("ch4_ppm"))
+        if co is None and h2s is None and ch4 is None:
+            continue
+        ts = _parse_optional_timestamp(rec.get("timestamp"))
+        if curr_ts is not None and ts is not None:
+            age_min = max(0.0, (curr_ts - ts).total_seconds() / 60.0)
+        else:
+            age_min = float(len(history_records) - len(samples)) * 1.0
+        samples.append((age_min, co, h2s, ch4))
+
+    co_curr = _to_float(readings.get("co_ppm"))
+    h2s_curr = _to_float(readings.get("h2s_ppm"))
+    ch4_curr = _to_float(readings.get("ch4_ppm"))
+    if any(v is not None for v in (co_curr, h2s_curr, ch4_curr)):
+        samples.append((0.0, co_curr, h2s_curr, ch4_curr))
+
+    # 15-min STEL averages (CO=100 ppm STEL, H2S=15 ppm STEL)
+    stel_window = [s for s in samples if s[0] <= 15.0]
+    co_15 = [s[1] for s in stel_window if s[1] is not None]
+    h2s_15 = [s[2] for s in stel_window if s[2] is not None]
+    co_15_mean = sum(co_15) / len(co_15) if co_15 else None
+    h2s_15_mean = sum(h2s_15) / len(h2s_15) if h2s_15 else None
+
+    stel_15m_pct = 0.0
+    if co_15_mean is not None:
+        stel_15m_pct += (co_15_mean / 100.0) * 100.0
+    if h2s_15_mean is not None:
+        stel_15m_pct += (h2s_15_mean / 15.0) * 100.0
+    stel_15m_pct = round(min(999.0, stel_15m_pct), 1)
+
+    # 8-hr TWA cumulative dose (CO=25 ppm TWA, H2S=10 ppm TWA across 480 min)
+    twa_window = [s for s in samples if s[0] <= 480.0]
+    co_8h = [s[1] for s in twa_window if s[1] is not None]
+    h2s_8h = [s[2] for s in twa_window if s[2] is not None]
+    observed_span_min = max(15.0, max((s[0] for s in twa_window), default=15.0)) if twa_window else 0.0
+    twa_weight = min(1.0, observed_span_min / 480.0) if observed_span_min > 0.0 else 0.0
+    co_8h_mean = sum(co_8h) / len(co_8h) if co_8h else None
+    h2s_8h_mean = sum(h2s_8h) / len(h2s_8h) if h2s_8h else None
+
+    twa_8h_pct = 0.0
+    if co_8h_mean is not None:
+        twa_8h_pct += (co_8h_mean / 25.0) * 100.0 * twa_weight
+    if h2s_8h_mean is not None:
+        twa_8h_pct += (h2s_8h_mean / 10.0) * 100.0 * twa_weight
+    twa_8h_pct = round(min(999.0, twa_8h_pct), 1)
+
+    # Heat-Fatigue Score (0 - 100) from sustained HR, body temp, and ambient heat/humidity
+    hr_curr = _to_float(readings.get("heart_rate_bpm") if readings.get("heart_rate_bpm") is not None else readings.get("worker_hr_bpm"))
+    btemp_curr = _to_float(readings.get("body_temp_c") if readings.get("body_temp_c") is not None else readings.get("worker_body_temp_c"))
+    amb_temp = _to_float(readings.get("temperature_c") if readings.get("temperature_c") is not None else readings.get("temp_c"))
+    amb_hum = _to_float(readings.get("humidity_pct"))
+
+    hr_pts = min(40.0, max(0.0, ((hr_curr - 95.0) / 65.0) * 40.0)) if hr_curr is not None else 0.0
+    btemp_pts = min(35.0, max(0.0, ((btemp_curr - 37.2) / 2.3) * 35.0)) if btemp_curr is not None else 0.0
+    amb_t_pts = min(15.0, max(0.0, ((amb_temp - 26.0) / 14.0) * 15.0)) if amb_temp is not None else 0.0
+    amb_h_pts = min(10.0, max(0.0, ((amb_hum - 65.0) / 30.0) * 10.0)) if amb_hum is not None else 0.0
+    heat_fatigue_score = round(min(100.0, hr_pts + btemp_pts + amb_t_pts + amb_h_pts), 1)
+
+    fatigue_status = (
+        "CRITICAL"
+        if heat_fatigue_score >= 78.0
+        else ("ELEVATED" if heat_fatigue_score >= 48.0 else ("MODERATE" if heat_fatigue_score >= 25.0 else "NOMINAL"))
+    )
+    dose_status = (
+        "CRITICAL"
+        if (stel_15m_pct >= 100.0 or twa_8h_pct >= 100.0)
+        else ("ELEVATED" if (stel_15m_pct >= 60.0 or twa_8h_pct >= 50.0) else "NOMINAL")
+    )
+
+    factors: list[str] = []
+    if stel_15m_pct >= 60.0:
+        factors.append(f"15-min STEL toxic gas burden at {stel_15m_pct:.1f}%")
+    if twa_8h_pct >= 50.0:
+        factors.append(f"8-hr shift TWA cumulative dose at {twa_8h_pct:.1f}%")
+    if heat_fatigue_score >= 48.0:
+        factors.append(f"Physiological heat-fatigue index {heat_fatigue_score:.1f}/100 ({fatigue_status})")
+
+    return {
+        "available": any(v is not None for v in (co_15_mean, h2s_15_mean, hr_curr, btemp_curr, amb_temp)),
+        "stel_15m_pct": stel_15m_pct,
+        "twa_8h_pct": twa_8h_pct,
+        "co_15m_mean_ppm": round(co_15_mean, 2) if co_15_mean is not None else None,
+        "h2s_15m_mean_ppm": round(h2s_15_mean, 2) if h2s_15_mean is not None else None,
+        "heat_fatigue_score": heat_fatigue_score,
+        "fatigue_status": fatigue_status,
+        "dose_status": dose_status,
+        "exposure_factors": factors,
+    }
+
+
+def _evaluate_hri_worker_assessment(
+    readings: dict[str, Any],
+    *,
+    node_id: str = "wearable_node",
+    worker_vitals: dict[str, Any] | None,
+    worker_critical: bool,
+    worker_warning: bool,
+    domain_max: dict[str, float],
+    precursor_dynamics: dict[str, Any],
+    microseismic_fft: dict[str, Any] | None = None,
+    tilt_triggered: bool = False,
+    exposure_and_fatigue: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], bool, bool]:
+    """
+    Perform cross-domain HRI fusion across gas, structural convergence, microseismic energy,
+    and wearable miner physiological state. Returns (hri_assessment, compound_critical, compound_warning).
+    """
+    acc_ch = set(precursor_dynamics.get("accelerating_channels", []))
+    ch4_ppm = _to_float(readings.get("ch4_ppm"))
+    co_ppm = _to_float(readings.get("co_ppm"))
+    h2s_ppm = _to_float(readings.get("h2s_ppm"))
+
+    gas_elevated = bool(
+        domain_max.get("gas", 0.0) >= 2.5
+        or any(ch in acc_ch for ch in ("mq4_adc", "mq2_adc", "mq135_adc", "ch4_ppm", "co_ppm", "h2s_ppm"))
+        or (ch4_ppm is not None and ch4_ppm >= 2500.0)
+        or (co_ppm is not None and co_ppm >= 35.0)
+        or (h2s_ppm is not None and h2s_ppm >= 10.0)
+    )
+    physio_stress = bool(
+        worker_vitals is not None
+        and (
+            worker_critical
+            or worker_warning
+            or (worker_vitals.get("spo2_pct") is not None and float(worker_vitals["spo2_pct"]) < 95.0)
+            or (worker_vitals.get("heart_rate_bpm") is not None and float(worker_vitals["heart_rate_bpm"]) >= 108.0)
+            or any(ch in acc_ch for ch in ("heart_rate_bpm", "spo2_pct", "body_temp_c"))
+        )
+    )
+    struct_microseismic = bool(
+        (
+            any(ch in acc_ch for ch in ("distance_cm", "displacement_mm", "hx711_raw", "strain_hx711"))
+            or domain_max.get("structural", 0.0) >= 2.4
+            or tilt_triggered
+        )
+        and (
+            "piezo_adc" in acc_ch
+            or "piezo_vibration" in acc_ch
+            or bool(microseismic_fft and microseismic_fft.get("microfracture_flag"))
+        )
+    )
+
+    compound_hazards: list[str] = []
+    if gas_elevated and physio_stress:
+        compound_hazards.append("Cross-domain toxic/flammable gas + miner physiological stress")
+    if struct_microseismic:
+        compound_hazards.append("Cross-domain roof convergence + microseismic excitation")
+
+    zone_info = estimate_rssi_tunnel_zone(node_id, readings)
+    exp = exposure_and_fatigue or _compute_exposure_and_fatigue(readings)
+    if exp.get("stel_15m_pct", 0.0) >= 60.0 or exp.get("twa_8h_pct", 0.0) >= 50.0:
+        compound_hazards.append(
+            f"Cumulative gas exposure burden (15m STEL {exp['stel_15m_pct']:.1f}%, 8h TWA {exp['twa_8h_pct']:.1f}%)"
+        )
+    if exp.get("heat_fatigue_score", 0.0) >= 48.0:
+        compound_hazards.append(
+            f"Physiological heat-fatigue load ({exp['heat_fatigue_score']:.1f}/100 • {exp['fatigue_status']})"
+        )
+
+    compound_critical = bool(
+        worker_critical
+        or exp.get("dose_status") == "CRITICAL"
+        or exp.get("fatigue_status") == "CRITICAL"
+        or (
+            gas_elevated
+            and worker_vitals is not None
+            and (
+                (worker_vitals.get("spo2_pct") is not None and float(worker_vitals["spo2_pct"]) < 92.0)
+                or (worker_vitals.get("heart_rate_bpm") is not None and float(worker_vitals["heart_rate_bpm"]) >= 125.0)
+            )
+        )
+    )
+    compound_warning = bool(not compound_critical and (worker_warning or bool(compound_hazards)))
+
+    hri_status = (
+        "CRITICAL"
+        if (worker_critical or compound_critical)
+        else ("WARNING" if (worker_warning or compound_warning) else ("SAFE" if worker_vitals else "UNAVAILABLE"))
+    )
+
+    actions: list[str] = []
+    if worker_vitals and (worker_vitals.get("sos_pressed") or worker_vitals.get("fall_detected")):
+        rec_cmd = "ACK_SOS_RESCUE_DISPATCHED"
+        actions.append("Activate helmet 90dB buzzer + red LED strobe immediately.")
+        actions.append(f"Dispatch underground rescue to {zone_info['localized_zone']}.")
+    elif hri_status == "CRITICAL":
+        rec_cmd = "EVACUATE_BUZZER"
+        actions.append("Trigger EVACUATE_BUZZER downlink across tunnel & wearable nodes.")
+        actions.append("Follow Dijkstra surface egress route immediately.")
+    elif hri_status == "WARNING":
+        rec_cmd = "LED_STROBE_WARN"
+        actions.append("Issue LED_STROBE_WARN pre-warning and verify miner airway/vitals.")
+    else:
+        rec_cmd = "NONE"
+
+    if gas_elevated and worker_vitals is not None:
+        actions.append("Cross-check CH4/CO/H2S helmet sensors against SpO2 trend.")
+    if struct_microseismic:
+        actions.append("Inspect roof support struts and piezo microfracture activity.")
+
+    assessment = {
+        "available": worker_vitals is not None or bool(compound_hazards),
+        "status": hri_status,
+        "worker_id": worker_vitals.get("worker_id") if worker_vitals else None,
+        "worker_name": worker_vitals.get("worker_name") if worker_vitals else None,
+        "helmet_battery_pct": worker_vitals.get("helmet_battery_pct") if worker_vitals else None,
+        "vest_link_mode": worker_vitals.get("vest_link_mode") if worker_vitals else None,
+        "local_alarm_active": worker_vitals.get("local_alarm_active") if worker_vitals else False,
+        "heart_rate_bpm": worker_vitals.get("heart_rate_bpm") if worker_vitals else None,
+        "spo2_pct": worker_vitals.get("spo2_pct") if worker_vitals else None,
+        "body_temp_c": worker_vitals.get("body_temp_c") if worker_vitals else None,
+        "fall_detected": worker_vitals.get("fall_detected") if worker_vitals else False,
+        "sos_pressed": worker_vitals.get("sos_pressed") if worker_vitals else False,
+        "localized_zone": zone_info["localized_zone"],
+        "strongest_anchor": zone_info["strongest_anchor"],
+        "anchor_rssi_dbm": zone_info["anchor_rssi_dbm"],
+        "lora_snr": zone_info["lora_snr"],
+        "stel_15m_pct": exp.get("stel_15m_pct", 0.0),
+        "twa_8h_pct": exp.get("twa_8h_pct", 0.0),
+        "heat_fatigue_score": exp.get("heat_fatigue_score", 0.0),
+        "compound_hazards": compound_hazards,
+        "recommended_hri_action": rec_cmd,
+        "recommended_actions": actions,
+    }
+    return assessment, compound_critical, compound_warning
 
 
 def analyze_telemetry(
@@ -640,6 +1328,7 @@ def analyze_telemetry(
     history_records: list[dict[str, Any]],
     peer_latest: dict[str, Any] | None = None,
     thresholds: dict[str, float] | None = None,
+    packet_timestamp: datetime | str | None = None,
 ) -> tuple[float | None, str, dict[str, Any]]:
     """
     Score an incoming packet against baseline history from the same data source
@@ -650,6 +1339,18 @@ def analyze_telemetry(
     crit_z = float(thresholds.get("critical_zscore", 6.0))
     warn_score = float(thresholds.get("warning_anomaly_score", 60.0))
     crit_score = float(thresholds.get("critical_anomaly_score", 80.0))
+    sensitivity = float(
+        thresholds.get("early_recall_sensitivity", EARLY_RECALL_CONFIG["sensitivity_multiplier"])
+    )
+    warn_urgency_cutoff = float(
+        thresholds.get("precursor_warning_urgency", EARLY_RECALL_CONFIG["precursor_warning_urgency"])
+    )
+    crit_urgency_cutoff = float(
+        thresholds.get("precursor_critical_urgency", EARLY_RECALL_CONFIG["precursor_critical_urgency"])
+    )
+    warn_thresh_scale = float(
+        thresholds.get("warning_threshold_scale", EARLY_RECALL_CONFIG["warning_threshold_scale"])
+    )
 
     sensors_health = health.get("sensors", {})
     current_feats, tilt_triggered = extract_feature_vector(node_id, readings, sensors_health)
@@ -663,6 +1364,60 @@ def analyze_telemetry(
 
     metrics = get_model_metrics()
     training_accuracy = metrics.get("accuracy")
+
+    worker_vitals, worker_critical, worker_warning = _extract_worker_vitals(readings)
+    exposure_and_fatigue = _compute_exposure_and_fatigue(
+        readings,
+        history_records=history_records,
+        packet_timestamp=packet_timestamp or readings.get("timestamp"),
+    )
+    if worker_critical and not current_feats:
+        hri_early, _, _ = _evaluate_hri_worker_assessment(
+            readings,
+            node_id=node_id,
+            worker_vitals=worker_vitals,
+            worker_critical=True,
+            worker_warning=False,
+            domain_max={"gas": 0.0, "structural": 0.0, "environment": 0.0},
+            precursor_dynamics=_empty_precursor_dynamics(),
+            exposure_and_fatigue=exposure_and_fatigue,
+        )
+        return (
+            94.0,
+            "CRITICAL",
+            {
+                "model": MODEL_NAME,
+                "model_name": MODEL_NAME,
+                "model_version": MODEL_VERSION,
+                "training_accuracy": training_accuracy,
+                "confidence": 92.0,
+                "rf_probability": 0.0,
+                "rf_hazard_score": 0.0,
+                "rf_predicted_class": "CRITICAL",
+                "rf_class_probabilities": {"SAFE": 0.05, "WARNING": 0.10, "CRITICAL": 0.85},
+                "anomaly_score": 94.0,
+                "fused_risk_score": 94.0,
+                "noise_filtered_channels": [],
+                "worker_vitals": worker_vitals,
+                "hri_worker_assessment": hri_early,
+                "exposure_and_fatigue": exposure_and_fatigue,
+                "summary": (
+                    f"Worker SOS / Fall emergency on Smart Wearable "
+                    f"({worker_vitals.get('worker_name') or worker_vitals.get('worker_id') or node_id}) — "
+                    "immediate rescue dispatch required."
+                ),
+                "top_contributors": [],
+                "domain_scores": {"gas": 0.0, "structural": 0.0, "environment": 0.0},
+                "domain_risk_index": {"gas": 0.0, "structural": 0.0, "environment": 0.0},
+                "detector_breakdown": {"isolation_forest": 0.0, "pca_residual": 0.0, "temporal_roc": 0.0},
+                "temporal_alerts": ["WORKER_WEARABLE_SOS"],
+                "precursor_dynamics": _empty_precursor_dynamics(),
+                "cross_node": {"correlated": False, "summary": "Immediate wearable HRI emergency override"},
+                "fault_sensors": fault_sensors,
+                "offline_sensors": offline_sensors,
+                "disclaimer": DISCLAIMER,
+            },
+        )
 
     if not current_feats:
         return (
@@ -681,6 +1436,18 @@ def analyze_telemetry(
                 "anomaly_score": 0.0,
                 "fused_risk_score": 0.0,
                 "noise_filtered_channels": [],
+                "worker_vitals": worker_vitals,
+                "hri_worker_assessment": _evaluate_hri_worker_assessment(
+                    readings,
+                    node_id=node_id,
+                    worker_vitals=worker_vitals,
+                    worker_critical=False,
+                    worker_warning=worker_warning,
+                    domain_max={"gas": 0.0, "structural": 0.0, "environment": 0.0},
+                    precursor_dynamics=_empty_precursor_dynamics(),
+                    exposure_and_fatigue=exposure_and_fatigue,
+                )[0],
+                "exposure_and_fatigue": exposure_and_fatigue,
                 "summary": "No active healthy numeric channels available to score.",
                 "top_contributors": [],
                 "domain_scores": {"gas": 0.0, "structural": 0.0, "environment": 0.0},
@@ -691,6 +1458,7 @@ def analyze_telemetry(
                     "temporal_roc": 0.0,
                 },
                 "temporal_alerts": [],
+                "precursor_dynamics": _empty_precursor_dynamics(),
                 "cross_node": {"correlated": False, "summary": "Insufficient channels"},
                 "fault_sensors": fault_sensors,
                 "offline_sensors": offline_sensors,
@@ -714,10 +1482,18 @@ def analyze_telemetry(
             if k in hist_feats:
                 per_feature_history[k].append(hist_feats[k])
 
-    worker_vitals, worker_critical, worker_warning = _extract_worker_vitals(readings)
-
     if len(matrix_rows) < MIN_BASELINE_SAMPLES:
         if worker_critical:
+            hri_warmup, _, _ = _evaluate_hri_worker_assessment(
+                readings,
+                node_id=node_id,
+                worker_vitals=worker_vitals,
+                worker_critical=True,
+                worker_warning=False,
+                domain_max={"gas": 0.0, "structural": 0.0, "environment": 0.0},
+                precursor_dynamics=_empty_precursor_dynamics(),
+                exposure_and_fatigue=exposure_and_fatigue,
+            )
             return (
                 92.0,
                 "CRITICAL",
@@ -735,6 +1511,8 @@ def analyze_telemetry(
                     "fused_risk_score": 92.0,
                     "noise_filtered_channels": [],
                     "worker_vitals": worker_vitals,
+                    "hri_worker_assessment": hri_warmup,
+                    "exposure_and_fatigue": exposure_and_fatigue,
                     "summary": (
                         f"Worker SOS / Fall alert on Smart Wearable (HR={worker_vitals['heart_rate_bpm'] or '--'} BPM, "
                         f"SpO2={worker_vitals['spo2_pct'] or '--'}%) — immediate mine rescue dispatch required."
@@ -744,6 +1522,7 @@ def analyze_telemetry(
                     "domain_risk_index": {"gas": 0.0, "structural": 0.0, "environment": 0.0},
                     "detector_breakdown": {"isolation_forest": 0.0, "pca_residual": 0.0, "temporal_roc": 0.0},
                     "temporal_alerts": ["WORKER_WEARABLE_SOS"],
+                    "precursor_dynamics": _empty_precursor_dynamics(),
                     "cross_node": {"correlated": False, "summary": "Immediate wearable emergency override"},
                     "fault_sensors": fault_sensors,
                     "offline_sensors": offline_sensors,
@@ -752,6 +1531,52 @@ def analyze_telemetry(
                 },
             )
         warmup_conf = round((len(matrix_rows) / MIN_BASELINE_SAMPLES) * 35.0, 1)
+        hri_idle, hri_warm_crit, hri_warm_warn = _evaluate_hri_worker_assessment(
+            readings,
+            node_id=node_id,
+            worker_vitals=worker_vitals,
+            worker_critical=False,
+            worker_warning=worker_warning,
+            domain_max={"gas": 0.0, "structural": 0.0, "environment": 0.0},
+            precursor_dynamics=_empty_precursor_dynamics(),
+            exposure_and_fatigue=exposure_and_fatigue,
+        )
+        if hri_warm_crit or hri_warm_warn:
+            warm_risk = "CRITICAL" if hri_warm_crit else "WARNING"
+            warm_score = 88.0 if hri_warm_crit else 68.0
+            return (
+                warm_score,
+                warm_risk,
+                {
+                    "model": MODEL_NAME,
+                    "model_name": MODEL_NAME,
+                    "model_version": MODEL_VERSION,
+                    "training_accuracy": training_accuracy,
+                    "confidence": max(75.0, warmup_conf),
+                    "rf_probability": 0.0,
+                    "rf_hazard_score": 0.0,
+                    "rf_predicted_class": warm_risk,
+                    "rf_class_probabilities": {"SAFE": 0.1, "WARNING": 0.45, "CRITICAL": 0.45},
+                    "anomaly_score": warm_score,
+                    "fused_risk_score": warm_score,
+                    "noise_filtered_channels": [],
+                    "worker_vitals": worker_vitals,
+                    "hri_worker_assessment": hri_idle,
+                    "exposure_and_fatigue": exposure_and_fatigue,
+                    "summary": "; ".join(hri_idle.get("compound_hazards") or []) or "Wearable HRI & cumulative exposure alert.",
+                    "top_contributors": [],
+                    "domain_scores": {"gas": 0.0, "structural": 0.0, "environment": 0.0},
+                    "domain_risk_index": {"gas": 0.0, "structural": 0.0, "environment": 0.0},
+                    "detector_breakdown": {"isolation_forest": 0.0, "pca_residual": 0.0, "temporal_roc": 0.0},
+                    "temporal_alerts": ["CUMULATIVE_EXPOSURE_OR_FATIGUE"],
+                    "precursor_dynamics": _empty_precursor_dynamics(),
+                    "cross_node": {"correlated": False, "summary": "Cross-domain HRI dose escalation"},
+                    "fault_sensors": fault_sensors,
+                    "offline_sensors": offline_sensors,
+                    "baseline_samples": len(matrix_rows),
+                    "disclaimer": DISCLAIMER,
+                },
+            )
         return (
             None,
             "INSUFFICIENT_DATA",
@@ -768,6 +1593,9 @@ def analyze_telemetry(
                 "anomaly_score": 0.0,
                 "fused_risk_score": 0.0,
                 "noise_filtered_channels": [],
+                "worker_vitals": worker_vitals,
+                "hri_worker_assessment": hri_idle,
+                "exposure_and_fatigue": exposure_and_fatigue,
                 "summary": f"Collecting baseline history ({len(matrix_rows)}/{MIN_BASELINE_SAMPLES} samples).",
                 "top_contributors": [],
                 "domain_scores": {"gas": 0.0, "structural": 0.0, "environment": 0.0},
@@ -778,6 +1606,7 @@ def analyze_telemetry(
                     "temporal_roc": 0.0,
                 },
                 "temporal_alerts": [],
+                "precursor_dynamics": _empty_precursor_dynamics(),
                 "cross_node": {"correlated": False, "summary": "Baseline warming up"},
                 "fault_sensors": fault_sensors,
                 "offline_sensors": offline_sensors,
@@ -798,6 +1627,14 @@ def analyze_telemetry(
     rf_out = _score_random_forest(denoised_feats, per_feature_history)
     cross_sensor_features = _extract_cross_sensor_features(denoised_feats, per_feature_history)
     rolling_temporal_features = _extract_rolling_temporal_features(denoised_feats, per_feature_history)
+    precursor_dynamics = _extract_precursor_dynamics(
+        denoised_feats=denoised_feats,
+        history_records=history_records,
+        health_sensors=sensors_health,
+        packet_timestamp=packet_timestamp or readings.get("timestamp"),
+        thresholds=thresholds,
+        raw_readings=readings,
+    )
 
     contributors: list[dict[str, Any]] = []
     domain_max: dict[str, float] = {"gas": 0.0, "structural": 0.0, "environment": 0.0}
@@ -854,6 +1691,29 @@ def analyze_telemetry(
     else:
         fused_risk_score = unsupervised_score
 
+    # Early-recall precursor calibration: boost hazard score when sustained 5m/15m slope+accel lead is active
+    precursor_urgency = float(precursor_dynamics.get("overall_urgency", 0.0))
+    precursor_active = bool(precursor_dynamics.get("precursor_active", False))
+    early_drift_z = float(EARLY_RECALL_CONFIG["multi_domain_drift_z"])
+    early_drift_channels = sum(1 for c in contributors if c["abs_z"] >= early_drift_z)
+    precursor_boost = 0.0
+    if precursor_active or precursor_urgency >= 0.42:
+        precursor_boost = min(
+            float(EARLY_RECALL_CONFIG["warning_score_boost_max"]),
+            precursor_urgency * 26.0 * sensitivity,
+        )
+    elif early_drift_channels >= 2 and precursor_urgency >= 0.25:
+        precursor_boost = min(14.0, precursor_urgency * 18.0 * sensitivity)
+
+    if precursor_boost > 0.0:
+        unsupervised_score = round(min(100.0, max(unsupervised_score, unsupervised_score + precursor_boost * 0.75)), 2)
+        fused_risk_score = round(min(100.0, max(fused_risk_score, fused_risk_score + precursor_boost)), 2)
+        if precursor_dynamics.get("accelerating_channels"):
+            temporal_notes = [
+                *temporal_notes,
+                f"PRECURSOR_ACCELERATION ({', '.join(precursor_dynamics['accelerating_channels'][:3])})",
+            ][:4]
+
     domain_risk_index = {
         k: round(min(100.0, (v / crit_z) * 90.0), 1) for k, v in domain_max.items()
     }
@@ -877,6 +1737,7 @@ def analyze_telemetry(
         fused_risk_score = max(fused_risk_score, 66.0)
 
     elevated_domains = sum(1 for val in domain_max.values() if val >= warn_z)
+    effective_warn_score = warn_score * warn_thresh_scale if (precursor_urgency >= 0.35 or early_drift_channels >= 2) else warn_score
     if (
         worker_critical
         or max_z >= crit_z
@@ -885,13 +1746,20 @@ def analyze_telemetry(
         or (rf_out["available"] and rf_out["rf_predicted_class"] == "CRITICAL" and rf_out["rf_class_probabilities"]["CRITICAL"] >= 0.70 and max_z >= warn_z)
         or (elevated_domains >= 2 and max_z >= warn_z)
         or (cross_correlated and fused_risk_score >= warn_score)
+        or (
+            precursor_active
+            and precursor_urgency >= crit_urgency_cutoff
+            and fused_risk_score >= warn_score
+            and (len(precursor_dynamics.get("accelerating_channels", [])) >= 2 or max_z >= warn_z)
+        )
     ):
         risk_level = "CRITICAL"
     elif (
         worker_warning
         or max_z >= warn_z
-        or fused_risk_score >= warn_score
-        or unsupervised_score >= warn_score
+        or fused_risk_score >= effective_warn_score
+        or unsupervised_score >= effective_warn_score
+        or (precursor_active and precursor_urgency >= warn_urgency_cutoff)
         or tilt_triggered
         or fault_sensors
     ):
@@ -912,6 +1780,8 @@ def analyze_telemetry(
             f"Worker SOS / Fall alert on Smart Wearable (HR={worker_vitals['heart_rate_bpm'] or '--'} BPM, "
             f"SpO2={worker_vitals['spo2_pct'] or '--'}%) — immediate mine rescue dispatch required."
         )
+    elif precursor_dynamics.get("pre_threshold_lead") and max_z < warn_z:
+        headline = str(precursor_dynamics.get("summary") or "Early precursor acceleration detected.")
     else:
         top_reason = contributors[0]["summary"] if contributors else "Sensor fault detected"
         if fault_sensors and max_z < warn_z:
@@ -945,6 +1815,25 @@ def analyze_telemetry(
         piezo_window = [*piezo_window, denoised_feats["piezo_adc"]]
     microseismic_fft = analyze_piezo_fft(piezo_window)
 
+    hri_assessment, hri_compound_critical, hri_compound_warning = _evaluate_hri_worker_assessment(
+        readings,
+        node_id=node_id,
+        worker_vitals=worker_vitals,
+        worker_critical=worker_critical,
+        worker_warning=worker_warning,
+        domain_max=domain_max,
+        precursor_dynamics=precursor_dynamics,
+        microseismic_fft=microseismic_fft,
+        tilt_triggered=tilt_triggered,
+        exposure_and_fatigue=exposure_and_fatigue,
+    )
+    if hri_compound_critical:
+        fused_risk_score = max(fused_risk_score, 90.0)
+        risk_level = "CRITICAL"
+    elif hri_compound_warning and risk_level == "SAFE":
+        fused_risk_score = max(fused_risk_score, 66.0)
+        risk_level = "WARNING"
+
     explainability = {
         "model": MODEL_NAME,
         "model_name": MODEL_NAME,
@@ -958,6 +1847,9 @@ def analyze_telemetry(
         "calibration_method": rf_out.get("calibration_method", "temperature_balanced_rf"),
         "cross_sensor_features": cross_sensor_features,
         "rolling_temporal_features": rolling_temporal_features,
+        "precursor_dynamics": precursor_dynamics,
+        "hri_worker_assessment": hri_assessment,
+        "exposure_and_fatigue": exposure_and_fatigue,
         "anomaly_score": unsupervised_score,
         "fused_risk_score": fused_risk_score,
         "noise_filtered_channels": noise_filtered_channels,

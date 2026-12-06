@@ -16,6 +16,7 @@ from ..models import AlertRecord, NodeConfig, Site, TelemetryRecord, User
 from ..notifier import dispatch_webhook, get_webhook_config
 from ..pipeline import (
     _primary_metric_key,
+    compute_digital_tag_board,
     enrich_alert_with_ai_diagnosis,
     process_telemetry_packet,
     record_audit,
@@ -58,10 +59,26 @@ async def ingest_hardware_telemetry(
                 detail="Device API key is not authorized for this node or site.",
             )
 
+    ingest_readings = dict(payload.readings)
+    if payload.node_type:
+        ingest_readings.setdefault("node_type", payload.node_type)
+    eff_rssi = payload.lora_rssi if payload.lora_rssi is not None else payload.rssi_dbm
+    if eff_rssi is not None:
+        ingest_readings.setdefault("lora_rssi", eff_rssi)
+        ingest_readings.setdefault("rssi_dbm", eff_rssi)
+    eff_snr = payload.lora_snr if payload.lora_snr is not None else payload.snr_db
+    if eff_snr is not None:
+        ingest_readings.setdefault("lora_snr", eff_snr)
+        ingest_readings.setdefault("snr_db", eff_snr)
+    if payload.battery_pct is not None:
+        ingest_readings.setdefault("battery_pct", payload.battery_pct)
+    if payload.anchor_rssi_map:
+        ingest_readings["anchor_rssi_map"] = dict(payload.anchor_rssi_map)
+
     record, alert = process_telemetry_packet(
         db=db,
         node_id=payload.node_id,
-        readings=payload.readings,
+        readings=ingest_readings,
         timestamp=payload.timestamp,
         is_simulated=payload.is_simulated,
         scenario=payload.scenario,
@@ -146,9 +163,11 @@ def get_fleet_summary(
         .scalar()
         or 0
     )
+    muster = compute_digital_tag_board(db, org_id=org_id)
     return {
         "latest": latest_by_node,
         "node_states": node_states,
+        "muster": muster,
         "kpis": {
             "total_sites": total_sites,
             "total_nodes": len(nodes),

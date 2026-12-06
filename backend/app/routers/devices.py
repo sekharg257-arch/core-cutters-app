@@ -24,9 +24,11 @@ from ..models import (
 )
 from ..pipeline import (
     process_telemetry_packet,
+    queue_device_command,
     record_audit,
     serialize_node_config,
     serialize_telemetry,
+    ws_manager,
 )
 from ..schemas import (
     DeviceApiKeyCreatedOut,
@@ -38,6 +40,7 @@ from ..schemas import (
     GatewayBatchRequest,
     GatewayCreateRequest,
     GatewayHeartbeatRequest,
+    HriCommandDispatchRequest,
     NodeCalibrationRequest,
     NodeConfigOut,
 )
@@ -333,6 +336,14 @@ async def ingest_gateway_batch(
     duplicate_count = 0
     for packet in payload.packets:
         readings = dict(packet.readings)
+        if packet.node_type:
+            readings.setdefault("node_type", packet.node_type)
+        if packet.lora_rssi is not None:
+            readings.setdefault("lora_rssi", packet.lora_rssi)
+        if packet.lora_snr is not None:
+            readings.setdefault("lora_snr", packet.lora_snr)
+        if packet.anchor_rssi_map:
+            readings["anchor_rssi_map"] = dict(packet.anchor_rssi_map)
         metadata = [sensor.model_dump() for sensor in packet.sensors]
         health_override: dict[str, dict] = {}
         for sensor in packet.sensors:
@@ -647,6 +658,10 @@ def reset_node_calibration(
 
 
 ALLOWED_DOWNLINK_COMMANDS = {
+    "EVACUATE_BUZZER",
+    "LED_STROBE_WARN",
+    "ACK_SOS_RESCUE_DISPATCHED",
+    "SAFE_ALL_CLEAR",
     "EXHAUST_FAN_ON",
     "EXHAUST_FAN_OFF",
     "EVAC_STROBE_ON",
@@ -682,13 +697,13 @@ def _serialize_command(row: DeviceCommand) -> dict:
 
 
 @router.post("/devices/nodes/{node_id}/command", status_code=status.HTTP_201_CREATED)
-def issue_downlink_command(
+async def issue_downlink_command(
     node_id: str,
     payload: DownlinkCommandRequest,
     current_user: User = Depends(require_roles("admin", "operator")),
     db: Session = Depends(get_db),
 ):
-    """Queue a safety relay/actuation command for the Raspberry Pi 5 gateway to poll and execute."""
+    """Queue a safety relay/HRI actuation command for the Raspberry Pi 5 gateway to poll and execute."""
     cmd_name = payload.command.strip().upper()
     if cmd_name not in ALLOWED_DOWNLINK_COMMANDS:
         raise HTTPException(
@@ -704,29 +719,36 @@ def issue_downlink_command(
     if node is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Node not found.")
 
-    cmd = DeviceCommand(
+    cmd = queue_device_command(
+        db,
         org_id=current_user.org_id,
         site_id=node.site_id,
         node_id=node_id,
         command=cmd_name,
-        params_json=json.dumps(payload.params or {}),
-        status="PENDING",
         issued_by=current_user.username,
-    )
-    db.add(cmd)
-    db.commit()
-    db.refresh(cmd)
-
-    record_audit(
-        db,
-        actor_username=current_user.username,
         actor_role=current_user.role,
-        action="DOWNLINK_COMMAND_ISSUED",
-        target=node_id,
-        details=f"Queued actuation command #{cmd.id}: {cmd_name}",
-        org_id=current_user.org_id,
+        params=payload.params or {},
+        dedup_pending=False,
     )
-    return _serialize_command(cmd)
+    assert cmd is not None
+    serialized = _serialize_command(cmd)
+    await ws_manager.broadcast({"type": "command", "data": serialized}, org_id=current_user.org_id)
+    return serialized
+
+
+@router.post("/commands/dispatch", status_code=status.HTTP_201_CREATED, tags=["HRI Commands"])
+async def dispatch_hri_command(
+    payload: HriCommandDispatchRequest,
+    current_user: User = Depends(require_roles("admin", "operator")),
+    db: Session = Depends(get_db),
+):
+    """Dispatch HRI feedback (EVACUATE_BUZZER, LED_STROBE_WARN, ACK_SOS_RESCUE_DISPATCHED, SAFE_ALL_CLEAR) via LoRa gateway."""
+    return await issue_downlink_command(
+        node_id=payload.node_id,
+        payload=DownlinkCommandRequest(command=payload.command, params=payload.params),
+        current_user=current_user,
+        db=db,
+    )
 
 
 @router.get("/devices/commands")

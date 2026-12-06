@@ -1,18 +1,40 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, Clock, HeartPulse, Radio, ShieldCheck, Wifi, WifiOff, Wrench } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  BatteryCharging,
+  ChevronDown,
+  Clock,
+  CloudRain,
+  Gauge,
+  HeartPulse,
+  Radio,
+  ShieldAlert,
+  ShieldCheck,
+  Siren,
+  Wifi,
+  WifiOff,
+  Wrench,
+} from "lucide-react";
 import { api } from "../api/client";
 import { AiAdvisorCard } from "../components/AiAdvisorCard";
 import { ExplainabilityPanel } from "../components/ExplainabilityPanel";
 import { DeviceManagementPanel } from "../components/DeviceManagementPanel";
+import { HoldConfirmButton } from "../components/HoldConfirmButton";
 import { LiveWaveformStrip } from "../components/LiveWaveformStrip";
 import { MineMapPanel } from "../components/MineMapPanel";
 import { NodeCard } from "../components/NodeCard";
 import { RoyalEmptyState, RoyalSkeletonCard, ScrollReveal } from "../components/RoyalPrimitives";
 import { TelemetryCharts } from "../components/TelemetryCharts";
+import { useAuth } from "../context/AuthContext";
 import { drainOfflineNotes, saveFleetSnapshot } from "../utils/offlineQueue";
 import type {
   DeviceStatusItem,
+  EnvironmentSummary,
   FleetKpis,
+  HriCommandType,
+  IncidentBlackBoxResponse,
+  MusterBoardResponse,
   NodeConfigItem,
   TelemetryPacket,
 } from "../types";
@@ -34,12 +56,58 @@ export function OverviewPage({
   history,
   focusMode = false,
 }: OverviewPageProps) {
+  const { user } = useAuth();
+  const canOperate = user?.role === "admin" || user?.role === "operator";
   const node1 = latestByNode["node_1"] ?? null;
   const node2 = latestByNode["node_2"] ?? null;
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [envSummary, setEnvSummary] = useState<EnvironmentSummary | null>(null);
+  const [musterBoard, setMusterBoard] = useState<MusterBoardResponse | null>(null);
+  const [blackBox, setBlackBox] = useState<IncidentBlackBoxResponse | null>(null);
+  const [blackBoxOpen, setBlackBoxOpen] = useState(false);
+  const [hriStatusMsg, setHriStatusMsg] = useState<string | null>(null);
+  const [hriError, setHriError] = useState<string | null>(null);
+  const [hriBusy, setHriBusy] = useState(false);
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== "undefined" ? !navigator.onLine : false
   );
+
+  useEffect(() => {
+    let active = true;
+    const loadEnv = () => {
+      api
+        .getEnvironmentSummary()
+        .then((res) => {
+          if (active) setEnvSummary(res);
+        })
+        .catch(() => {
+          // Graceful offline fallback handled in backend/UI
+        });
+    };
+    const loadOpsTelemetry = () => {
+      api
+        .getMusterBoard()
+        .then((res) => {
+          if (active) setMusterBoard(res);
+        })
+        .catch(() => {});
+      api
+        .getIncidentBlackBox(undefined, undefined, 10)
+        .then((res) => {
+          if (active) setBlackBox(res);
+        })
+        .catch(() => {});
+    };
+    loadEnv();
+    loadOpsTelemetry();
+    const timer = window.setInterval(loadEnv, 120_000);
+    const opsTimer = window.setInterval(loadOpsTelemetry, 15_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.clearInterval(opsTimer);
+    };
+  }, [latestByNode]);
 
   useEffect(() => {
     if (Object.keys(latestByNode).length > 0) {
@@ -84,6 +152,42 @@ export function OverviewPage({
       : hasLivePackets
         ? "HTTP / Serial Link Active"
         : "No RF Signal Yet";
+
+  const wearablePackets = Object.values(latestByNode).filter((pkt): pkt is TelemetryPacket => {
+    if (!pkt) return false;
+    const rd = pkt.readings;
+    return Boolean(
+      pkt.explainability.hri_worker_assessment?.available ||
+        rd.worker_id ||
+        rd.worker_name ||
+        rd.heart_rate_bpm !== undefined ||
+        rd.worker_hr_bpm !== undefined ||
+        rd.spo2_pct !== undefined ||
+        rd.worker_spo2_pct !== undefined ||
+        rd.fall_detected ||
+        rd.worker_fall_detected ||
+        rd.sos_pressed ||
+        rd.worker_sos_active
+    );
+  });
+
+  const handleDispatchHri = async (targetNodeId: string, command: HriCommandType) => {
+    setHriBusy(true);
+    setHriError(null);
+    setHriStatusMsg(null);
+    try {
+      const res = await api.dispatchHriCommand(targetNodeId, command, {
+        source: "hri_operator_cockpit",
+      });
+      setHriStatusMsg(
+        `Dispatched ${res.command} (#${res.id}) to ${res.node_id} via Raspberry Pi 5 LoRa gateway (${res.status}).`
+      );
+    } catch (err) {
+      setHriError(err instanceof Error ? err.message : "Failed to dispatch HRI command");
+    } finally {
+      setHriBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -242,79 +346,451 @@ export function OverviewPage({
         </div>
       )}
 
-      {/* Smart Miner Wearables (Helmet & Vest Vitals) + Before vs After Quick Highlights */}
-      {(node2?.readings.worker_hr_bpm !== undefined || node2?.readings.worker_spo2_pct !== undefined) && (
-        <div className="royal-card p-5 space-y-3 stagger-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <HeartPulse
-                className={`w-4 h-4 ${
-                  node2?.readings.worker_sos_active || node2?.readings.worker_fall_detected
-                    ? "text-rose-500 animate-pulse"
-                    : "text-emerald-500"
-                }`}
-              />
-              <h3 className="text-sm font-bold">
-                Smart Miner Wearables — Underground Crew (Helmet &amp; Safety Vest)
-              </h3>
+      {/* Smart Miner HRI & Wearable Vitals Panel (Smart Helmet ESP32-S3 + Smart Vest) */}
+      <div className="royal-card p-5 space-y-4 stagger-3 border-violet-500/35">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <HeartPulse
+              className={`w-4 h-4 ${
+                wearablePackets.some(
+                  (p) =>
+                    p.readings.sos_pressed ||
+                    p.readings.worker_sos_active ||
+                    p.readings.fall_detected ||
+                    p.readings.worker_fall_detected
+                )
+                  ? "text-rose-500 animate-pulse"
+                  : wearablePackets.length > 0
+                    ? "text-emerald-500"
+                    : "text-amber-400"
+              }`}
+            />
+            <h3 className="text-sm font-bold">
+              Smart Miner HRI &amp; Wearable Vitals — Smart Helmet ESP32-S3 + Smart Vest
+            </h3>
+          </div>
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+              wearablePackets.length > 0
+                ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                : "bg-slate-500/15 text-slate-400 border-slate-500/30"
+            }`}
+          >
+            {wearablePackets.length > 0
+              ? `${wearablePackets.length} ACTIVE WEARABLE${wearablePackets.length > 1 ? "S" : ""}`
+              : "WAITING FOR WEARABLE TELEMETRY"}
+          </span>
+        </div>
+
+        {hriStatusMsg && (
+          <div className="animate-safe-pulse px-3 py-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-xs text-emerald-400 font-medium">
+            {hriStatusMsg}
+          </div>
+        )}
+        {hriError && (
+          <div className="animate-error-shake px-3 py-2 rounded-lg border border-rose-500/40 bg-rose-500/10 text-xs text-rose-400 font-medium">
+            {hriError}
+          </div>
+        )}
+
+        {/* Digital Tag-Board Underground Headcount & Muster Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <div className="px-3 py-2 rounded-lg royal-surface-elevated">
+            <div className="text-[11px] text-slate-400">Active Underground</div>
+            <div className="font-mono font-bold text-base tabular-nums text-emerald-400">
+              {musterBoard?.active_underground_count ?? wearablePackets.length}
             </div>
-            <span
-              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
-                node2?.readings.worker_sos_active || node2?.readings.worker_fall_detected
-                  ? "bg-rose-500/20 text-rose-400 border-rose-500/40 animate-critical-glow"
-                  : "bg-emerald-500/15 text-emerald-500 border-emerald-500/30"
+          </div>
+          <div className="px-3 py-2 rounded-lg royal-surface-elevated">
+            <div className="text-[11px] text-slate-400">Surface Mustered</div>
+            <div className="font-mono font-bold text-base tabular-nums text-sky-400">
+              {musterBoard?.surface_mustered_count ?? 0}
+            </div>
+          </div>
+          <div className="px-3 py-2 rounded-lg royal-surface-elevated">
+            <div className="text-[11px] text-slate-400">Unaccounted Crew</div>
+            <div
+              className={`font-mono font-bold text-base tabular-nums ${
+                (musterBoard?.unaccounted_count ?? 0) > 0 ? "text-rose-400 animate-pulse" : "text-slate-200"
               }`}
             >
-                {node2?.readings.worker_sos_active
-                ? "SOS EMERGENCY TRIGGERED"
-                : node2?.readings.worker_fall_detected
-                  ? "FALL / IMPACT DETECTED"
-                  : "CREW VITALS NOMINAL"}
-            </span>
+              {musterBoard?.unaccounted_count ?? 0}
+            </div>
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div className="p-3 rounded-lg royal-surface-elevated">
-              <div className="text-slate-500">Heart Rate</div>
-              <div className="font-mono font-bold text-lg tabular-nums">
-                {String(node2?.readings.worker_hr_bpm ?? "--")} BPM
-              </div>
-            </div>
-            <div className="p-3 rounded-lg royal-surface-elevated">
-              <div className="text-slate-500">Blood Oxygen (SpO2)</div>
-              <div className="font-mono font-bold text-lg tabular-nums">
-                {typeof node2?.readings.worker_spo2_pct === "number"
-                  ? `${node2.readings.worker_spo2_pct.toFixed(1)}%`
-                  : "--"}
-              </div>
-            </div>
-            <div className="p-3 rounded-lg royal-surface-elevated">
-              <div className="text-slate-500">Skin / Helmet Temp</div>
-              <div className="font-mono font-bold text-lg tabular-nums">
-                {typeof node2?.readings.worker_body_temp_c === "number"
-                  ? `${node2.readings.worker_body_temp_c.toFixed(1)}°C`
-                  : "--"}
-              </div>
-            </div>
-            <div className="p-3 rounded-lg royal-surface-elevated">
-              <div className="text-slate-500">Fall &amp; SOS Guard</div>
-              <div
-                className={`font-mono font-bold text-sm mt-1 ${
-                  node2?.readings.worker_fall_detected || node2?.readings.worker_sos_active
-                    ? "text-rose-500"
-                    : "text-emerald-500"
-                }`}
-              >
-                {node2?.readings.worker_sos_active
-                  ? "SOS ACTIVE"
-                  : node2?.readings.worker_fall_detected
-                    ? "FALL ALERT"
-                    : "UPRIGHT / CLEAR"}
-              </div>
+          <div className="px-3 py-2 rounded-lg royal-surface-elevated flex flex-col justify-between">
+            <div className="text-[11px] text-slate-400">Tag-Board Evac State</div>
+            <div
+              className={`font-mono font-bold text-xs uppercase ${
+                musterBoard?.evacuation_active ? "text-rose-400" : "text-emerald-400"
+              }`}
+            >
+              {musterBoard?.evacuation_active ? "EVACUATION MUSTER" : "NORMAL SHIFT"}
             </div>
           </div>
         </div>
-      )}
+
+        {blackBox?.available && (
+          <div className="p-3 rounded-xl border border-rose-500/35 bg-rose-950/15 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-rose-400" />
+                <span className="font-bold text-rose-300">
+                  Incident Black-Box Ready ({blackBox.node_id} • {blackBox.sample_count} packets in last{" "}
+                  {blackBox.window_minutes}m)
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBlackBoxOpen((o) => !o)}
+                className="royal-btn px-2.5 py-1 rounded-lg border border-rose-500/40 bg-rose-500/15 text-rose-200 font-semibold text-[11px]"
+              >
+                {blackBoxOpen ? "Hide Black-Box Timeline" : "Inspect 10m Pre-Incident Black-Box"}
+              </button>
+            </div>
+            {blackBoxOpen && (
+              <div className="space-y-2 pt-2 border-t border-rose-500/20 text-[11px]">
+                <div className="text-slate-300">
+                  <strong>Event:</strong> {blackBox.title} •{" "}
+                  <strong>Zone:</strong> {blackBox.localized_zone ?? "N/A"} •{" "}
+                  <strong>Peak Score:</strong>{" "}
+                  <span className="font-mono tabular-nums">{blackBox.peak_anomaly_score ?? "--"}</span>
+                </div>
+                <div className="max-h-44 overflow-y-auto space-y-1 pr-1 font-mono">
+                  {blackBox.timeline.slice(-10).map((pt) => (
+                    <div
+                      key={pt.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-2 py-1 rounded bg-slate-950/50 border border-slate-800/80"
+                    >
+                      <span className="text-slate-400">{new Date(pt.timestamp).toLocaleTimeString()}</span>
+                      <span
+                        className={
+                          pt.risk_level === "CRITICAL"
+                            ? "text-rose-400 font-bold"
+                            : pt.risk_level === "WARNING"
+                              ? "text-amber-400 font-bold"
+                              : "text-emerald-400"
+                        }
+                      >
+                        {pt.risk_level} ({pt.anomaly_score ?? "--"})
+                      </span>
+                      <span className="text-slate-300 truncate max-w-md">
+                        {pt.top_contributors?.[0]?.summary ?? pt.localized_zone ?? "Telemetry sample"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {wearablePackets.length === 0 ? (
+          <div className="p-4 rounded-xl border border-dashed border-slate-700/70 bg-slate-950/30 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong>WAITING FOR HARDWARE / WEARABLE TELEMETRY</strong> — Connect Smart Helmet ESP32-S3
+              (MAX30102 HR/SpO2, MLX90614 Temp, MPU6050 Fall, GPIO0 SOS, Wired I2C / BLE Vest) to{" "}
+              <code className="font-mono text-amber-300">POST /api/v1/telemetry/ingest</code>.
+            </span>
+            {canOperate && nodes[0] && (
+              <HoldConfirmButton
+                disabled={hriBusy}
+                holdDurationMs={1500}
+                onConfirm={() => handleDispatchHri(nodes[0].node_id, "EVACUATE_BUZZER")}
+                label="Hold 1.5s: Test Sector Evac Buzzer"
+                holdLabel="Hold to confirm..."
+                icon={<Siren className="w-3.5 h-3.5 text-amber-400" />}
+                className="px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-300 font-semibold text-xs"
+              />
+            )}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {wearablePackets.map((wp) => {
+              const r = wp.readings;
+              const hri = wp.explainability.hri_worker_assessment;
+              const hr =
+                typeof r.heart_rate_bpm === "number"
+                  ? r.heart_rate_bpm
+                  : typeof r.worker_hr_bpm === "number"
+                    ? r.worker_hr_bpm
+                    : null;
+              const spo2 =
+                typeof r.spo2_pct === "number"
+                  ? r.spo2_pct
+                  : typeof r.worker_spo2_pct === "number"
+                    ? r.worker_spo2_pct
+                    : null;
+              const btemp =
+                typeof r.body_temp_c === "number"
+                  ? r.body_temp_c
+                  : typeof r.worker_body_temp_c === "number"
+                    ? r.worker_body_temp_c
+                    : null;
+              const isSos = Boolean(r.sos_pressed || r.worker_sos_active || hri?.sos_pressed);
+              const isFall = Boolean(r.fall_detected || r.worker_fall_detected || hri?.fall_detected);
+              const alarmActive = Boolean(r.local_alarm_active || r.buzzer_state || hri?.local_alarm_active);
+              const batt =
+                typeof r.helmet_battery_pct === "number"
+                  ? r.helmet_battery_pct
+                  : typeof r.battery_pct === "number"
+                    ? r.battery_pct
+                    : null;
+              const linkMode =
+                typeof r.vest_link_mode === "string" ? r.vest_link_mode : "wired_i2c";
+              const workerTitle =
+                (typeof r.worker_name === "string" && r.worker_name) ||
+                (typeof r.worker_id === "string" && r.worker_id) ||
+                wp.node_id.toUpperCase();
+
+              return (
+                <div
+                  key={wp.node_id}
+                  className={`p-4 rounded-xl border space-y-3 ${
+                    isSos || isFall || hri?.status === "CRITICAL"
+                      ? "border-rose-500/70 bg-rose-950/20 animate-hazard-alert"
+                      : hri?.status === "WARNING"
+                        ? "border-amber-500/50 bg-amber-950/15"
+                        : "border-slate-700/70 royal-surface-elevated"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-sm text-white">{workerTitle}</span>
+                      <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30">
+                        {wp.node_id}
+                      </span>
+                      <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300">
+                        Link: {linkMode === "ble_wireless" ? "BLE Wireless" : "Wired I2C"}
+                      </span>
+                      <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                        Zone: {hri?.localized_zone ?? "Unlocalized"}
+                      </span>
+                      {batt !== null && (
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-emerald-400 tabular-nums">
+                          <BatteryCharging className="w-3.5 h-3.5" /> {batt.toFixed(0)}%
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
+                          alarmActive
+                            ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+                            : "bg-slate-800 text-slate-300 border-slate-700"
+                        }`}
+                      >
+                        90dB Buzzer/LED: {alarmActive ? "ACTIVE" : "STANDBY"}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
+                          isSos
+                            ? "bg-rose-500/25 text-rose-300 border-rose-500/50 animate-critical-glow"
+                            : isFall
+                              ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+                              : hri?.status === "WARNING"
+                                ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                                : "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                        }`}
+                      >
+                        {isSos
+                          ? "GPIO0 SOS PRESSED"
+                          : isFall
+                            ? "MPU6050 FALL DETECTED"
+                            : hri?.status === "WARNING"
+                              ? "VITALS WARNING"
+                              : "CREW VITALS NOMINAL"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 text-xs">
+                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
+                      <div className="text-slate-400 text-[11px]">Heart Rate</div>
+                      <div className="font-mono font-bold text-base tabular-nums">
+                        {hr !== null ? `${hr.toFixed(0)} BPM` : "--"}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
+                      <div className="text-slate-400 text-[11px]">SpO2 (MAX30102)</div>
+                      <div className="font-mono font-bold text-base tabular-nums">
+                        {spo2 !== null ? `${spo2.toFixed(1)}%` : "--"}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
+                      <div className="text-slate-400 text-[11px]">Body Temp</div>
+                      <div className="font-mono font-bold text-base tabular-nums">
+                        {btemp !== null ? `${btemp.toFixed(1)}°C` : "--"}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
+                      <div className="text-slate-400 text-[11px]">Helmet CH4 / CO / H2S</div>
+                      <div className="font-mono font-bold text-xs tabular-nums mt-0.5">
+                        {r.ch4_ppm ?? "--"} / {r.co_ppm ?? "--"} / {r.h2s_ppm ?? "--"} ppm
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
+                      <div className="text-slate-400 text-[11px]">15m STEL / 8h TWA</div>
+                      <div className="font-mono font-bold text-xs tabular-nums mt-0.5 text-amber-300">
+                        {(wp.explainability.exposure_and_fatigue?.stel_15m_pct ?? hri?.stel_15m_pct ?? 0).toFixed(1)}% /{" "}
+                        {(wp.explainability.exposure_and_fatigue?.twa_8h_pct ?? hri?.twa_8h_pct ?? 0).toFixed(1)}%
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
+                      <div className="text-slate-400 text-[11px]">Heat-Fatigue Index</div>
+                      <div className="font-mono font-bold text-xs tabular-nums mt-0.5 text-violet-300">
+                        {(wp.explainability.exposure_and_fatigue?.heat_fatigue_score ?? hri?.heat_fatigue_score ?? 0).toFixed(1)} / 100
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
+                      <div className="text-slate-400 text-[11px]">IMU Fall Guard</div>
+                      <div className={`font-mono font-bold text-xs mt-1 ${isFall ? "text-rose-400" : "text-emerald-400"}`}>
+                        {isFall ? "FALL ALERT" : "UPRIGHT"}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
+                      <div className="text-slate-400 text-[11px]">Emergency SOS</div>
+                      <div className={`font-mono font-bold text-xs mt-1 ${isSos ? "text-rose-400" : "text-emerald-400"}`}>
+                        {isSos ? "SOS ACTIVE" : "CLEAR"}
+                      </div>
+                    </div>
+                  </div>
+
+                  {hri && hri.compound_hazards.length > 0 && (
+                    <div className="px-3 py-2 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200 flex items-center gap-2">
+                      <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
+                      <span>
+                        <strong>Cross-Domain HRI Compound Risk:</strong>{" "}
+                        {hri.compound_hazards.join(" • ")}
+                      </span>
+                    </div>
+                  )}
+
+                  {canOperate && (
+                    <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] text-slate-400 font-semibold mr-1">
+                        Poka-Yoke HRI Downlink (Hold 1.5s):
+                      </span>
+                      <HoldConfirmButton
+                        disabled={hriBusy}
+                        holdDurationMs={1500}
+                        onConfirm={() => handleDispatchHri(wp.node_id, "EVACUATE_BUZZER")}
+                        label="Trigger Helmet Evac Alarm"
+                        holdLabel="Sending EVAC..."
+                        icon={<Siren className="w-3.5 h-3.5" />}
+                        className="px-2.5 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-semibold"
+                      />
+                      <HoldConfirmButton
+                        disabled={hriBusy}
+                        holdDurationMs={1500}
+                        onConfirm={() => handleDispatchHri(wp.node_id, "LED_STROBE_WARN")}
+                        label="LED Strobe Warn"
+                        holdLabel="Sending LED..."
+                        icon={<AlertTriangle className="w-3.5 h-3.5" />}
+                        className="px-2.5 py-1 rounded-lg border border-amber-500/45 bg-amber-500/15 text-amber-300 text-xs font-semibold"
+                      />
+                      <HoldConfirmButton
+                        disabled={hriBusy}
+                        holdDurationMs={1500}
+                        onConfirm={() => handleDispatchHri(wp.node_id, "ACK_SOS_RESCUE_DISPATCHED")}
+                        label="Ack SOS & Dispatch Rescue"
+                        holdLabel="Dispatching..."
+                        icon={<ShieldCheck className="w-3.5 h-3.5" />}
+                        className="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold"
+                      />
+                      <HoldConfirmButton
+                        disabled={hriBusy}
+                        holdDurationMs={1500}
+                        onConfirm={() => handleDispatchHri(wp.node_id, "SAFE_ALL_CLEAR")}
+                        label="All Clear"
+                        holdLabel="Clearing..."
+                        icon={<ShieldCheck className="w-3.5 h-3.5" />}
+                        className="px-2.5 py-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-xs font-semibold"
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Zero-Key Surface Barometric (Open-Meteo) & Regional Seismic (USGS) Context Card */}
+      <div className="royal-card p-5 space-y-3 stagger-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Gauge className="w-4 h-4 text-amber-400" />
+            <h3 className="text-sm font-bold">
+              Surface Barometric Pressure, Air Quality &amp; USGS Regional Seismic Context
+            </h3>
+          </div>
+          <span
+            className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
+              envSummary?.live
+                ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                : "bg-slate-500/15 text-slate-400 border-slate-500/30"
+            }`}
+          >
+            {envSummary?.live ? "LIVE OPEN-METEO + USGS" : "OFFLINE BASELINE"}
+          </span>
+        </div>
+
+        {!envSummary ? (
+          <div className="text-xs text-slate-400">Loading regional barometric &amp; seismic context...</div>
+        ) : (
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="p-3 rounded-lg royal-surface-elevated">
+                <div className="text-slate-400 text-[11px]">Surface Pressure</div>
+                <div className="font-mono font-bold text-base tabular-nums">
+                  {envSummary.surface_conditions.surface_pressure_hpa.toFixed(1)} hPa
+                </div>
+                <div className="text-[11px] font-semibold text-amber-400 mt-0.5">
+                  CH4 Outgas Risk: {envSummary.surface_conditions.methane_outgassing_risk}
+                </div>
+              </div>
+              <div className="p-3 rounded-lg royal-surface-elevated">
+                <div className="text-slate-400 text-[11px] flex items-center gap-1">
+                  <CloudRain className="w-3 h-3" /> Surface Rain / Seepage
+                </div>
+                <div className="font-mono font-bold text-base tabular-nums">
+                  {envSummary.surface_conditions.rainfall_mm.toFixed(1)} mm
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  Seepage Risk: {envSummary.surface_conditions.rainfall_seepage_risk}
+                </div>
+              </div>
+              <div className="p-3 rounded-lg royal-surface-elevated">
+                <div className="text-slate-400 text-[11px]">Surface CO / PM2.5</div>
+                <div className="font-mono font-bold text-sm tabular-nums mt-0.5">
+                  {envSummary.surface_conditions.air_quality.co_ug_m3 ?? "--"} /{" "}
+                  {envSummary.surface_conditions.air_quality.pm2_5_ug_m3 ?? "--"} µg/m³
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  PM10: {envSummary.surface_conditions.air_quality.pm10_ug_m3 ?? "--"} µg/m³
+                </div>
+              </div>
+              <div className="p-3 rounded-lg royal-surface-elevated">
+                <div className="text-slate-400 text-[11px] flex items-center gap-1">
+                  <Activity className="w-3 h-3 text-violet-400" /> USGS Tremors (300 km / 7d)
+                </div>
+                <div className="font-mono font-bold text-sm tabular-nums mt-0.5">
+                  {envSummary.regional_seismic.nearest_event
+                    ? `M${envSummary.regional_seismic.nearest_event.magnitude ?? "?"} @ ${envSummary.regional_seismic.nearest_event.distance_km} km`
+                    : `${envSummary.regional_seismic.event_count} Events`}
+                </div>
+                <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                  {envSummary.regional_seismic.nearest_event?.place ?? "No nearby tremors"}
+                </div>
+              </div>
+            </div>
+            <p className="text-[11px] text-slate-400">
+              {envSummary.surface_conditions.advisory} • {envSummary.regional_seismic.tectonic_advisory}
+            </p>
+          </div>
+        )}
+      </div>
 
       {!focusMode && (
         <>

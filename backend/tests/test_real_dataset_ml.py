@@ -254,3 +254,299 @@ def test_extended_real_dataset_benchmarks_and_model_comparison(client):
     assert set(panel_ds["train_panels"]).isdisjoint(panel_ds["test_panels"])
     assert set(panel_ds["val_panels"]).isdisjoint(panel_ds["test_panels"])
 
+
+def test_precursor_dynamics_5m_15m_and_null_safety():
+    from datetime import datetime, timedelta, timezone
+    from app.ml_engine import _extract_precursor_dynamics
+    from app.sensor_health import DEFAULT_SENSOR_STATUS, evaluate_sensor_health
+
+    t0 = datetime(2026, 12, 6, 8, 0, 0, tzinfo=timezone.utc)
+    hist = []
+    # 15 samples spaced 1 minute apart: accelerating CH4 rise + accelerating roof convergence
+    # Also inject NULL, NaN, and pinned fault (0 / 4095 / -1) values on selected frames
+    for m in range(15):
+        ts = t0 + timedelta(minutes=m)
+        mq4 = 620.0 + 3.0 * (m ** 2)       # accelerating: 620 -> 1208 (below hard crit 2400)
+        dist = 185.0 - 0.055 * (m ** 2)    # accelerating roof sag: 185 -> 174.2 cm (above hard crit 155)
+        rd = {
+            "mq4_adc": float("nan") if m == 6 else (4095 if m == 8 else mq4),
+            "mq135_adc": 540.0 + 1.5 * m,
+            "mq2_adc": 0 if m == 7 else 570.0 + 2.0 * (m ** 2),
+            "temp_c": None,
+            "humidity_pct": None,
+            "tilt_detected": False,
+            "accel_x": 0.01,
+            "accel_y": -0.01,
+            "accel_z": 1.0 + 0.004 * m,
+            "gyro_x": 0.1,
+            "gyro_y": 0.0,
+            "gyro_z": 0.0,
+            "piezo_adc": 140.0 + 2.5 * (m ** 2),
+            "hx711_raw": 124500.0 + 40.0 * (m ** 2),
+            "distance_cm": -1.0 if m == 9 else dist,
+        }
+        h = evaluate_sensor_health("node_1", rd, DEFAULT_SENSOR_STATUS["node_1"], ts, now=ts)
+        hist.append({"timestamp": ts, "readings": rd, "health": h})
+
+    curr_ts = t0 + timedelta(minutes=15)
+    curr_feats = {
+        "mq4_adc": 620.0 + 3.0 * (15 ** 2),      # 1295.0 (still below critical)
+        "mq135_adc": 562.5,
+        "mq2_adc": 570.0 + 2.0 * (15 ** 2),      # 1020.0
+        "piezo_adc": 140.0 + 2.5 * (15 ** 2),    # 702.5
+        "hx711_raw": 124500.0 + 40.0 * (15 ** 2),
+        "distance_cm": 185.0 - 0.055 * (15 ** 2),  # 172.625
+        "accel_mag": 1.06,
+        "gyro_mag": 0.1,
+    }
+    curr_h = evaluate_sensor_health(
+        "node_1",
+        {**curr_feats, "temp_c": 28.0, "humidity_pct": 63.0, "tilt_detected": False, "accel_x": 0.01, "accel_y": 0.0, "accel_z": 1.06, "gyro_x": 0.1, "gyro_y": 0.0, "gyro_z": 0.0},
+        DEFAULT_SENSOR_STATUS["node_1"],
+        curr_ts,
+        now=curr_ts,
+    )
+
+    prec = _extract_precursor_dynamics(
+        denoised_feats=curr_feats,
+        history_records=hist,
+        health_sensors=curr_h["sensors"],
+        packet_timestamp=curr_ts,
+    )
+    assert prec["timestamp_mode"] == "real_timestamps"
+    assert prec["precursor_active"] is True
+    assert prec["pre_threshold_lead"] is True
+    assert prec["overall_urgency"] >= 0.58
+    assert "mq4_adc" in prec["accelerating_channels"]
+    assert "distance_cm" in prec["accelerating_channels"]
+
+    mq4_dyn = prec["channels"]["mq4_adc"]
+    assert mq4_dyn["slope_5m"] > mq4_dyn["slope_15m"] > 0.0
+    assert mq4_dyn["accel_15m"] > 0.0
+    assert mq4_dyn["below_critical_cutoff"] is True
+
+    dist_dyn = prec["channels"]["distance_cm"]
+    assert dist_dyn["slope_5m"] < dist_dyn["slope_15m"] < 0.0
+    assert dist_dyn["accel_15m"] < 0.0
+    assert dist_dyn["below_critical_cutoff"] is True
+
+    # Missing/uniform timestamp fallback should still populate finite precursor fields without crashing
+    hist_no_ts = [{"readings": item["readings"], "health": item["health"]} for item in hist]
+    prec_fallback = _extract_precursor_dynamics(
+        denoised_feats=curr_feats,
+        history_records=hist_no_ts,
+        health_sensors=curr_h["sensors"],
+        packet_timestamp=None,
+    )
+    assert prec_fallback["timestamp_mode"] == "sample_window_fallback"
+    assert prec_fallback["channels"]["mq4_adc"]["samples"] == 14  # excluded 1 NaN + 1 pinned 4095
+
+
+def test_early_recall_warning_on_gradual_accelerating_trend_vs_flat_and_spike():
+    from datetime import datetime, timedelta, timezone
+    from app.ml_engine import EARLY_RECALL_CONFIG, analyze_telemetry
+    from app.sensor_health import DEFAULT_SENSOR_STATUS, evaluate_sensor_health
+
+    t0 = datetime(2026, 12, 6, 9, 0, 0, tzinfo=timezone.utc)
+    base_rd = {
+        "mq4_adc": 620.0,
+        "mq135_adc": 540.0,
+        "mq2_adc": 575.0,
+        "temp_c": 28.0,
+        "humidity_pct": 63.0,
+        "tilt_detected": False,
+        "accel_x": 0.01,
+        "accel_y": -0.01,
+        "accel_z": 1.0,
+        "gyro_x": 0.1,
+        "gyro_y": -0.1,
+        "gyro_z": 0.0,
+        "piezo_adc": 140.0,
+        "hx711_raw": 124500.0,
+        "distance_cm": 185.0,
+    }
+
+    # 1. Flat baseline stays SAFE
+    flat_hist = []
+    for i in range(14):
+        ts = t0 + timedelta(minutes=i)
+        rd = {**base_rd, "mq4_adc": 620.0 + (i % 3) * 2.0, "distance_cm": 185.0 - (i % 2) * 0.2}
+        h = evaluate_sensor_health("node_1", rd, DEFAULT_SENSOR_STATUS["node_1"], ts, now=ts)
+        flat_hist.append({"timestamp": ts, "readings": rd, "health": h})
+
+    ts_flat = t0 + timedelta(minutes=14)
+    h_flat = evaluate_sensor_health("node_1", base_rd, DEFAULT_SENSOR_STATUS["node_1"], ts_flat, now=ts_flat)
+    score_flat, risk_flat, exp_flat = analyze_telemetry(
+        "node_1", base_rd, h_flat, flat_hist, packet_timestamp=ts_flat
+    )
+    assert score_flat is not None
+    assert risk_flat == "SAFE"
+    assert exp_flat["precursor_dynamics"]["precursor_active"] is False
+
+    # 2. Isolated single-frame glitch stays SAFE (smoothed by denoiser)
+    glitch_rd = {**base_rd, "mq4_adc": 940.0}
+    h_glitch = evaluate_sensor_health("node_1", glitch_rd, DEFAULT_SENSOR_STATUS["node_1"], ts_flat, now=ts_flat)
+    _, risk_glitch, exp_glitch = analyze_telemetry(
+        "node_1", glitch_rd, h_glitch, flat_hist, packet_timestamp=ts_flat
+    )
+    assert risk_glitch == "SAFE"
+    assert "mq4_adc" in exp_glitch["noise_filtered_channels"]
+
+    # 3. Gradual accelerating pre-accident trajectory while values are still sub-critical -> early WARNING
+    ramp_hist = list(flat_hist[:8])
+    for step in range(1, 8):
+        ts = t0 + timedelta(minutes=7 + step)
+        rd = {
+            **base_rd,
+            "mq4_adc": 620.0 + 9.0 * (step ** 2),          # reaches 1061 (well below critical ~2400)
+            "mq2_adc": 575.0 + 7.5 * (step ** 2),          # reaches 942
+            "distance_cm": 185.0 - 0.18 * (step ** 2),     # reaches 176.18 cm (well above critical ~155)
+            "hx711_raw": 124500.0 + 180.0 * (step ** 2),
+        }
+        h = evaluate_sensor_health("node_1", rd, DEFAULT_SENSOR_STATUS["node_1"], ts, now=ts)
+        ramp_hist.append({"timestamp": ts, "readings": rd, "health": h})
+
+    ts_ramp = t0 + timedelta(minutes=15)
+    rd_ramp = {
+        **base_rd,
+        "mq4_adc": 620.0 + 9.0 * (8 ** 2),          # 1196.0
+        "mq2_adc": 575.0 + 7.5 * (8 ** 2),          # 1055.0
+        "distance_cm": 185.0 - 0.18 * (8 ** 2),     # 173.48 cm
+        "hx711_raw": 124500.0 + 180.0 * (8 ** 2),   # 136020
+    }
+    h_ramp = evaluate_sensor_health("node_1", rd_ramp, DEFAULT_SENSOR_STATUS["node_1"], ts_ramp, now=ts_ramp)
+    score_ramp, risk_ramp, exp_ramp = analyze_telemetry(
+        "node_1",
+        rd_ramp,
+        h_ramp,
+        ramp_hist,
+        thresholds={"early_recall_sensitivity": EARLY_RECALL_CONFIG["sensitivity_multiplier"]},
+        packet_timestamp=ts_ramp,
+    )
+    assert score_ramp is not None and score_ramp > score_flat
+    assert risk_ramp in ("WARNING", "CRITICAL")
+    assert exp_ramp["precursor_dynamics"]["precursor_active"] is True
+    assert exp_ramp["precursor_dynamics"]["pre_threshold_lead"] is True
+    assert set(exp_ramp["detector_breakdown"].keys()) == {"isolation_forest", "pca_residual", "temporal_roc"}
+    assert "rolling_temporal_features" in exp_ramp
+    assert "cross_sensor_features" in exp_ramp
+
+
+def test_wearable_hri_cross_domain_fusion_and_dispatch(client):
+    """Verify Smart Helmet wearable ingestion, HRI compound hazard fusion, auto-evac, and HRI command dispatch."""
+    dev_headers = {"X-Device-Key": "core-cutters-dev-device-key"}
+    headers = login_as(client, "admin", "Admin@1234")
+
+    # 1. Provision a wearable_hri Smart Helmet node
+    prov_resp = client.post(
+        "/api/v1/nodes",
+        headers=headers,
+        json={
+            "node_id": "helmet_09",
+            "name": "Miner A. Verma — Heading 4",
+            "location_label": "Panel B Heading 4",
+            "profile": "wearable_hri",
+        },
+    )
+    assert prov_resp.status_code in (200, 201), prov_resp.text
+
+    # 2. Ingest wearable telemetry with gas elevation + physio stress + SOS trigger
+    ingest_resp = client.post(
+        "/api/v1/telemetry/ingest",
+        headers=dev_headers,
+        json={
+            "node_id": "helmet_09",
+            "node_type": "wearable",
+            "lora_rssi": -78,
+            "lora_snr": 6.5,
+            "battery_pct": 84.0,
+            "anchor_rssi_map": {"node_1_portal": -92, "node_3_deep_face": -63},
+            "readings": {
+                "worker_id": "MINER-09",
+                "worker_name": "A. Verma",
+                "vest_link_mode": "esp_now",
+                "ch4_ppm": 9500.0,
+                "co_ppm": 80.0,
+                "h2s_ppm": 12.0,
+                "temperature_c": 35.5,
+                "humidity_pct": 82.0,
+                "heart_rate_bpm": 146.0,
+                "spo2_pct": 91.5,
+                "body_temp_c": 38.2,
+                "sos_pressed": True,
+            },
+        },
+    )
+    assert ingest_resp.status_code in (200, 201), ingest_resp.text
+    pkt = ingest_resp.json()
+    assert pkt["risk_level"] == "CRITICAL"
+
+    hri = pkt["explainability"].get("hri_worker_assessment")
+    assert hri is not None
+    assert hri["available"] is True
+    assert hri["worker_id"] == "MINER-09"
+    assert hri["worker_name"] == "A. Verma"
+    assert hri["vest_link_mode"] == "esp_now"
+    assert hri["localized_zone"] == "Deep Face / Zone C"
+    assert hri["strongest_anchor"] == "node_3_deep_face"
+    assert len(hri["compound_hazards"]) >= 1
+    assert hri["sos_pressed"] is True
+    assert hri["status"] == "CRITICAL"
+    assert hri["recommended_hri_action"] == "ACK_SOS_RESCUE_DISPATCHED"
+
+    exp_fat = pkt["explainability"].get("exposure_and_fatigue")
+    assert exp_fat is not None
+    assert exp_fat["stel_15m_pct"] >= 100.0
+    assert exp_fat["heat_fatigue_score"] >= 50.0
+    assert exp_fat["dose_status"] == "CRITICAL"
+
+    # 3. Verify Digital Tag-Board muster & Incident Black-Box timeline endpoints
+    muster_resp = client.get("/api/v1/ops/muster", headers=headers)
+    assert muster_resp.status_code == 200, muster_resp.text
+    muster = muster_resp.json()
+    assert muster["evacuation_active"] is True
+    assert muster["active_underground_count"] >= 1
+    worker_row = next(w for w in muster["workers"] if w["node_id"] == "helmet_09")
+    assert worker_row["localized_zone"] == "Deep Face / Zone C"
+    assert worker_row["status"] == "SOS_CRITICAL"
+    assert worker_row["stel_15m_pct"] >= 100.0
+
+    bb_resp = client.get("/api/v1/ops/incident-blackbox?node_id=helmet_09&minutes=10", headers=headers)
+    assert bb_resp.status_code == 200, bb_resp.text
+    bb = bb_resp.json()
+    assert bb["available"] is True
+    assert bb["node_id"] == "helmet_09"
+    assert bb["localized_zone"] == "Deep Face / Zone C"
+    assert bb["sample_count"] >= 1
+    assert len(bb["timeline"]) >= 1
+
+    # 3. Verify auto-queued EVACUATE_BUZZER and explicit HRI dispatch commands
+    pending = client.get(
+        "/api/v1/devices/commands/pending",
+        headers=dev_headers,
+    )
+    assert pending.status_code == 200
+    cmds = pending.json()
+    assert any(c["node_id"] == "helmet_09" and c["command"] == "EVACUATE_BUZZER" for c in cmds)
+
+    ack_disp = client.post(
+        "/api/v1/commands/dispatch",
+        headers=headers,
+        json={
+            "node_id": "helmet_09",
+            "command": "ACK_SOS_RESCUE_DISPATCHED",
+            "params": {"team": "Mine Rescue Alpha"},
+        },
+    )
+    assert ack_disp.status_code in (200, 201), ack_disp.text
+    assert ack_disp.json()["command"] == "ACK_SOS_RESCUE_DISPATCHED"
+
+    clear_disp = client.post(
+        "/api/v1/commands/dispatch",
+        headers=headers,
+        json={"node_id": "helmet_09", "command": "SAFE_ALL_CLEAR", "params": {}},
+    )
+    assert clear_disp.status_code in (200, 201), clear_disp.text
+    assert clear_disp.json()["command"] == "SAFE_ALL_CLEAR"
+
+

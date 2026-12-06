@@ -269,3 +269,118 @@ def test_worker_wearables_sos_scenario_escalation(client):
     assert body["explainability"]["worker_vitals"]["sos_active"] is True
     assert body["explainability"]["worker_vitals"]["status"] == "CRITICAL"
     assert client.get("/api/v1/telemetry/simulator/status", headers=op_hdrs).status_code == 200
+
+
+def test_open_meteo_and_usgs_environment_endpoints_and_ttl_cache(monkeypatch, client):
+    """Verify zero-key Open-Meteo surface conditions, USGS seismic GeoJSON, TTL cache, and offline fallback."""
+    from datetime import datetime, timezone
+    from app.routers import environment_router
+
+    environment_router.reset_environment_cache()
+
+    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+
+    class FakeResponse:
+        def __init__(self, payload, status_code=200):
+            self._payload = payload
+            self.status_code = status_code
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise RuntimeError(f"HTTP {self.status_code}")
+
+        def json(self):
+            return self._payload
+
+    async def fake_get(self, url, params=None, **kwargs):
+        if "air-quality-api.open-meteo.com" in url:
+            return FakeResponse(
+                {
+                    "current": {
+                        "carbon_monoxide": 320.0,
+                        "pm2_5": 28.4,
+                        "pm10": 54.1,
+                    }
+                }
+            )
+        if "api.open-meteo.com" in url:
+            return FakeResponse(
+                {
+                    "current": {
+                        "temperature_2m": 31.2,
+                        "relative_humidity_2m": 74.0,
+                        "surface_pressure": 997.5,
+                        "precipitation": 6.2,
+                        "wind_speed_10m": 14.5,
+                    },
+                    "hourly": {
+                        "time": ["2026-12-06T00:00", "2026-12-06T01:00", "2026-12-06T02:00", "2026-12-06T03:00"],
+                        "surface_pressure": [1002.0, 1000.5, 999.0, 997.5],
+                    },
+                }
+            )
+        if "earthquake.usgs.gov" in url:
+            return FakeResponse(
+                {
+                    "features": [
+                        {
+                            "id": "us_test_1",
+                            "properties": {
+                                "mag": 3.4,
+                                "place": "42 km E of Dhanbad, India",
+                                "time": now_ms - 3600_000,
+                                "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us_test_1",
+                            },
+                            "geometry": {"coordinates": [86.80, 23.82, 10.0]},
+                        }
+                    ]
+                }
+            )
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    monkeypatch.setattr(environment_router.httpx.AsyncClient, "get", fake_get)
+
+    hdrs = login_as(client, "viewer", "Viewer@1234")
+
+    # 1. Live surface conditions + low pressure / drop outgassing advisory
+    r_surf = client.get("/api/v1/environment/surface-conditions", headers=hdrs)
+    assert r_surf.status_code == 200, r_surf.text
+    surf = r_surf.json()
+    assert surf["live"] is True
+    assert surf["cached"] is False
+    assert surf["surface_pressure_hpa"] == 997.5
+    assert surf["air_quality"]["co_ug_m3"] == 320.0
+    assert surf["methane_outgassing_risk"] in ("ELEVATED", "HIGH")
+
+    # Second hit uses TTL cache
+    r_surf2 = client.get("/api/v1/environment/surface-conditions", headers=hdrs)
+    assert r_surf2.status_code == 200
+    assert r_surf2.json()["cached"] is True
+
+    # 2. Live USGS seismic feed
+    r_seis = client.get("/api/v1/environment/regional-seismic", headers=hdrs)
+    assert r_seis.status_code == 200, r_seis.text
+    seis = r_seis.json()
+    assert seis["live"] is True
+    assert seis["event_count"] == 1
+    assert seis["nearest_event"]["magnitude"] == 3.4
+
+    # 3. Unified summary
+    r_sum = client.get("/api/v1/environment/summary", headers=hdrs)
+    assert r_sum.status_code == 200, r_sum.text
+    assert r_sum.json()["regional_seismic"]["event_count"] == 1
+
+    # 4. Offline timeout fallback without crashing
+    environment_router.reset_environment_cache()
+
+    async def failing_get(self, url, params=None, **kwargs):
+        raise RuntimeError("network unreachable")
+
+    monkeypatch.setattr(environment_router.httpx.AsyncClient, "get", failing_get)
+    r_off = client.get("/api/v1/environment/summary", headers=hdrs)
+    assert r_off.status_code == 200, r_off.text
+    off = r_off.json()
+    assert off["live"] is False
+    assert off["surface_conditions"]["source"] == "offline_cached_baseline"
+    assert off["regional_seismic"]["source"] == "offline_cached_baseline"
+

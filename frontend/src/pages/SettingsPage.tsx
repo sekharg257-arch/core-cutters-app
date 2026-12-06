@@ -31,9 +31,9 @@ export function SettingsPage({
   const [newNodeId, setNewNodeId] = useState("");
   const [newNodeName, setNewNodeName] = useState("");
   const [newNodeLoc, setNewNodeLoc] = useState("");
-  const [newNodeProfile, setNewNodeProfile] = useState<"structural_gas" | "environmental_gas">(
-    "structural_gas"
-  );
+  const [newNodeProfile, setNewNodeProfile] = useState<
+    "structural_gas" | "environmental_gas" | "wearable_hri"
+  >("structural_gas");
 
   const [webhook, setWebhook] = useState<WebhookConfig>({
     enabled: false,
@@ -637,12 +637,15 @@ export function SettingsPage({
             <select
               value={newNodeProfile}
               onChange={(e) =>
-                setNewNodeProfile(e.target.value as "structural_gas" | "environmental_gas")
+                setNewNodeProfile(
+                  e.target.value as "structural_gas" | "environmental_gas" | "wearable_hri"
+                )
               }
               className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
             >
               <option value="structural_gas">Full Structural + Gas</option>
               <option value="environmental_gas">Environmental + Gas</option>
+              <option value="wearable_hri">Smart Helmet / Vest HRI</option>
             </select>
             <button
               type="submit"

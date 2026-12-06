@@ -37,6 +37,10 @@ export function MineMapPanel({
     Boolean(node1?.explainability.cross_node.correlated) ||
     Boolean(node2?.explainability.cross_node.correlated) ||
     Boolean(routeInfo?.spatial_correlation?.correlated);
+  const wearableElevated =
+    node1?.explainability.hri_worker_assessment?.status === "CRITICAL" ||
+    node2?.explainability.hri_worker_assessment?.status === "CRITICAL" ||
+    Boolean(node2?.readings.sos_pressed || node2?.readings.worker_sos_active);
 
   useEffect(() => {
     let active = true;
@@ -64,6 +68,11 @@ export function MineMapPanel({
           {cross && (
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-500 border border-rose-500/30">
               MINE-WIDE CORRELATED EVENT ACTIVE
+            </span>
+          )}
+          {wearableElevated && (
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/40">
+              HRI WEARABLE SOS / VITALS ALERT
             </span>
           )}
           <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 overflow-hidden text-xs">

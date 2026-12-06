@@ -12,10 +12,11 @@ from sqlalchemy.orm import Session
 
 from .ai_advisor import generate_ai_advisory
 from .config import get_settings
-from .ml_engine import analyze_telemetry
+from .ml_engine import analyze_telemetry, estimate_rssi_tunnel_zone
 from .models import (
     AlertRecord,
     AuditLog,
+    DeviceCommand,
     NodeConfig,
     Organization,
     Site,
@@ -129,6 +130,87 @@ def serialize_node_config(row: NodeConfig) -> dict[str, Any]:
         "last_seen_at": row.last_seen_at.isoformat() if row.last_seen_at else None,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }
+
+
+def normalize_multimodal_readings(readings: dict[str, Any]) -> dict[str, Any]:
+    """
+    Harmonize tunnel & Smart Helmet/Vest HRI channel names cleanly without
+    ever coercing missing/NULL sensors to 0.
+    """
+    norm = dict(readings)
+    alias_pairs = (
+        ("heart_rate_bpm", "worker_hr_bpm"),
+        ("spo2_pct", "worker_spo2_pct"),
+        ("body_temp_c", "worker_body_temp_c"),
+        ("fall_detected", "worker_fall_detected"),
+        ("sos_pressed", "worker_sos_active"),
+        ("temperature_c", "temp_c"),
+        ("strain_hx711", "hx711_raw"),
+        ("piezo_vibration", "piezo_adc"),
+        ("air_quality_raw", "mq135_adc"),
+        ("buzzer_active", "buzzer_state"),
+        ("led_status", "led_state"),
+    )
+    for canonical, legacy in alias_pairs:
+        if canonical in norm and norm[canonical] is not None and (legacy not in norm or norm[legacy] is None):
+            norm[legacy] = norm[canonical]
+        elif legacy in norm and norm[legacy] is not None and (canonical not in norm or norm[canonical] is None):
+            norm[canonical] = norm[legacy]
+    if "displacement_mm" in norm and isinstance(norm["displacement_mm"], (int, float)) and not isinstance(norm["displacement_mm"], bool):
+        if "distance_cm" not in norm or norm["distance_cm"] is None:
+            norm["distance_cm"] = round(float(norm["displacement_mm"]) / 10.0, 2)
+    return norm
+
+
+def queue_device_command(
+    db: Session,
+    *,
+    org_id: int,
+    site_id: int,
+    node_id: str,
+    command: str,
+    issued_by: str,
+    actor_role: str = "operator",
+    params: dict[str, Any] | None = None,
+    dedup_pending: bool = False,
+) -> DeviceCommand | None:
+    """Persist a downlink HRI/actuation command for Raspberry Pi 5 gateway pickup."""
+    if dedup_pending:
+        existing = (
+            db.query(DeviceCommand)
+            .filter(
+                DeviceCommand.org_id == org_id,
+                DeviceCommand.node_id == node_id,
+                DeviceCommand.command == command,
+                DeviceCommand.status == "PENDING",
+            )
+            .first()
+        )
+        if existing is not None:
+            return None
+
+    cmd = DeviceCommand(
+        org_id=org_id,
+        site_id=site_id,
+        node_id=node_id,
+        command=command,
+        params_json=json.dumps(params or {}),
+        status="PENDING",
+        issued_by=issued_by,
+    )
+    db.add(cmd)
+    db.commit()
+    db.refresh(cmd)
+    record_audit(
+        db,
+        actor_username=issued_by,
+        actor_role=actor_role,
+        action="DOWNLINK_COMMAND_ISSUED",
+        target=node_id,
+        details=f"Queued actuation command #{cmd.id}: {command}",
+        org_id=org_id,
+    )
+    return cmd
 
 
 _CALIBRATION_FIELD_MAP: tuple[tuple[str, str], ...] = (
@@ -444,6 +526,7 @@ def process_telemetry_packet(
         ml_history_rows = hist_rows_chrono
     ml_history = [
         {
+            "timestamp": r.timestamp,
             "readings": json.loads(r.readings_json),
             "health": json.loads(r.health_json),
         }
@@ -470,8 +553,9 @@ def process_telemetry_packet(
         else None
     )
 
+    normalized_readings = normalize_multimodal_readings(readings)
     calibration = json.loads(node_cfg.calibration_json or "{}") if node_cfg else {}
-    processed_readings, calibration_applied = apply_calibration_offsets(readings, calibration)
+    processed_readings, calibration_applied = apply_calibration_offsets(normalized_readings, calibration)
 
     anomaly_score, risk_level, explainability = analyze_telemetry(
         node_id=node_id,
@@ -480,6 +564,7 @@ def process_telemetry_packet(
         history_records=ml_history,
         peer_latest=peer_latest,
         thresholds=thresholds,
+        packet_timestamp=ts,
     )
     server_received_at = now_override or datetime.now(timezone.utc)
     ts_utc = ts.replace(tzinfo=timezone.utc) if ts.tzinfo is None else ts.astimezone(timezone.utc)
@@ -553,6 +638,25 @@ def process_telemetry_packet(
     db.refresh(record)
 
     alert = _maybe_create_alert(db, record, explainability)
+    if risk_level == "CRITICAL" and not is_simulated:
+        site_id_for_cmd = node_cfg.site_id if node_cfg is not None else 1
+        hri_meta = explainability.get("hri_worker_assessment") or {}
+        auto_cmd = "EVACUATE_BUZZER"
+        queue_device_command(
+            db,
+            org_id=org_id,
+            site_id=site_id_for_cmd,
+            node_id=node_id,
+            command=auto_cmd,
+            issued_by="ml_early_warning_engine",
+            actor_role="system",
+            params={
+                "auto_triggered": True,
+                "reason": explainability.get("summary", "Critical hazard detected"),
+                "worker_id": hri_meta.get("worker_id"),
+            },
+            dedup_pending=True,
+        )
     return record, alert
 
 
@@ -794,3 +898,244 @@ async def run_simulator_loop(session_factory) -> None:
             break
         except Exception:
             await asyncio.sleep(2.0)
+
+
+def compute_digital_tag_board(
+    db: Session,
+    org_id: int,
+    stale_seconds: float = 120.0,
+) -> dict[str, Any]:
+    """Compute Digital Tag-Board underground headcount, RSSI zone localization, and muster status."""
+    now_utc = datetime.now(timezone.utc)
+    open_critical_alerts = (
+        db.query(AlertRecord)
+        .filter(
+            AlertRecord.org_id == org_id,
+            AlertRecord.status == "OPEN",
+            AlertRecord.severity == "CRITICAL",
+        )
+        .count()
+    )
+    pending_evac_cmds = (
+        db.query(DeviceCommand)
+        .filter(
+            DeviceCommand.org_id == org_id,
+            DeviceCommand.status == "PENDING",
+            DeviceCommand.command.in_(("EVACUATE_BUZZER", "ACK_SOS_RESCUE_DISPATCHED")),
+        )
+        .count()
+    )
+    evacuation_active = bool(open_critical_alerts > 0 or pending_evac_cmds > 0)
+
+    nodes = db.query(NodeConfig).filter(NodeConfig.org_id == org_id).order_by(NodeConfig.node_id.asc()).all()
+    workers: list[dict[str, Any]] = []
+    active_underground = 0
+    surface_mustered = 0
+    unaccounted = 0
+
+    for node in nodes:
+        sensors_cfg = json.loads(node.sensors_json or "{}")
+        is_wearable_cfg = "max30102" in sensors_cfg or "sos_button" in sensors_cfg or "helmet" in node.node_id.lower()
+        latest = (
+            db.query(TelemetryRecord)
+            .filter(TelemetryRecord.org_id == org_id, TelemetryRecord.node_id == node.node_id)
+            .order_by(TelemetryRecord.timestamp.desc(), TelemetryRecord.id.desc())
+            .first()
+        )
+        if latest is None:
+            if not is_wearable_cfg:
+                continue
+            status_val = "UNACCOUNTED" if evacuation_active else "WAITING_TELEMETRY"
+            if status_val == "UNACCOUNTED":
+                unaccounted += 1
+            workers.append(
+                {
+                    "node_id": node.node_id,
+                    "worker_id": None,
+                    "worker_name": node.name,
+                    "localized_zone": node.location_label or "Unlocalized (Offline)",
+                    "strongest_anchor": None,
+                    "rssi_dbm": None,
+                    "last_heartbeat_at": None,
+                    "age_seconds": None,
+                    "status": status_val,
+                    "heart_rate_bpm": None,
+                    "spo2_pct": None,
+                    "stel_15m_pct": 0.0,
+                    "twa_8h_pct": 0.0,
+                    "heat_fatigue_score": 0.0,
+                }
+            )
+            continue
+
+        readings = json.loads(latest.readings_json or "{}")
+        exp = json.loads(latest.explainability_json or "{}")
+        hri = exp.get("hri_worker_assessment") or {}
+        fatigue_meta = exp.get("exposure_and_fatigue") or {}
+        has_worker_payload = bool(
+            is_wearable_cfg
+            or readings.get("node_type") == "wearable"
+            or readings.get("worker_id")
+            or readings.get("worker_name")
+            or hri.get("worker_id")
+            or hri.get("heart_rate_bpm") is not None
+            or hri.get("sos_pressed")
+            or hri.get("fall_detected")
+        )
+        if not has_worker_payload:
+            continue
+
+        ts = latest.timestamp.replace(tzinfo=timezone.utc) if latest.timestamp.tzinfo is None else latest.timestamp.astimezone(timezone.utc)
+        age_sec = max(0.0, (now_utc - ts).total_seconds())
+        zone_info = estimate_rssi_tunnel_zone(node.node_id, readings)
+        zone = hri.get("localized_zone") or zone_info["localized_zone"]
+
+        if zone == "Surface Mustered":
+            w_status = "SURFACE_MUSTERED"
+            surface_mustered += 1
+        elif hri.get("sos_pressed") or hri.get("fall_detected") or hri.get("status") == "CRITICAL":
+            w_status = "SOS_CRITICAL"
+            active_underground += 1
+        elif age_sec > stale_seconds:
+            w_status = "UNACCOUNTED"
+            unaccounted += 1
+        else:
+            w_status = "ACTIVE_UNDERGROUND"
+            active_underground += 1
+
+        workers.append(
+            {
+                "node_id": node.node_id,
+                "worker_id": hri.get("worker_id") or readings.get("worker_id"),
+                "worker_name": hri.get("worker_name") or readings.get("worker_name") or node.name,
+                "localized_zone": zone,
+                "strongest_anchor": hri.get("strongest_anchor") or zone_info["strongest_anchor"],
+                "rssi_dbm": hri.get("anchor_rssi_dbm") if hri.get("anchor_rssi_dbm") is not None else zone_info["anchor_rssi_dbm"],
+                "last_heartbeat_at": ts.isoformat(),
+                "age_seconds": round(age_sec, 1),
+                "status": w_status,
+                "heart_rate_bpm": hri.get("heart_rate_bpm"),
+                "spo2_pct": hri.get("spo2_pct"),
+                "stel_15m_pct": fatigue_meta.get("stel_15m_pct", hri.get("stel_15m_pct", 0.0)),
+                "twa_8h_pct": fatigue_meta.get("twa_8h_pct", hri.get("twa_8h_pct", 0.0)),
+                "heat_fatigue_score": fatigue_meta.get("heat_fatigue_score", hri.get("heat_fatigue_score", 0.0)),
+            }
+        )
+
+    return {
+        "evacuation_active": evacuation_active,
+        "active_underground_count": active_underground,
+        "surface_mustered_count": surface_mustered,
+        "unaccounted_count": unaccounted,
+        "total_tracked_workers": len(workers),
+        "workers": workers,
+    }
+
+
+def build_incident_blackbox(
+    db: Session,
+    org_id: int,
+    *,
+    alert_id: int | None = None,
+    node_id: str | None = None,
+    minutes: int = 10,
+) -> dict[str, Any]:
+    """Build a 10-minute pre-incident black-box telemetry and XAI timeline leading up to a CRITICAL event."""
+    target_alert: AlertRecord | None = None
+    q_alert = db.query(AlertRecord).filter(AlertRecord.org_id == org_id)
+    if alert_id is not None:
+        target_alert = q_alert.filter(AlertRecord.id == alert_id).first()
+    else:
+        if node_id:
+            q_alert = q_alert.filter(AlertRecord.node_id == node_id)
+        target_alert = (
+            q_alert.filter(AlertRecord.severity == "CRITICAL")
+            .order_by(AlertRecord.timestamp.desc(), AlertRecord.id.desc())
+            .first()
+        )
+
+    incident_node_id: str | None = None
+    incident_ts: datetime | None = None
+    incident_title: str | None = None
+    incident_severity: str = "CRITICAL"
+    alert_exp: dict[str, Any] = {}
+
+    if target_alert is not None:
+        incident_node_id = target_alert.node_id
+        incident_ts = target_alert.timestamp
+        incident_title = target_alert.title
+        incident_severity = target_alert.severity
+        alert_exp = json.loads(target_alert.explainability_json or "{}")
+    else:
+        q_tel = db.query(TelemetryRecord).filter(
+            TelemetryRecord.org_id == org_id,
+            TelemetryRecord.risk_level == "CRITICAL",
+        )
+        if node_id:
+            q_tel = q_tel.filter(TelemetryRecord.node_id == node_id)
+        crit_pkt = q_tel.order_by(TelemetryRecord.timestamp.desc(), TelemetryRecord.id.desc()).first()
+        if crit_pkt is None:
+            return {
+                "available": False,
+                "message": "No CRITICAL incidents recorded for this organization.",
+                "window_minutes": minutes,
+                "sample_count": 0,
+                "timeline": [],
+            }
+        incident_node_id = crit_pkt.node_id
+        incident_ts = crit_pkt.timestamp
+        alert_exp = json.loads(crit_pkt.explainability_json or "{}")
+        incident_title = str(alert_exp.get("summary") or f"CRITICAL event on {incident_node_id}")
+
+    window_start = incident_ts - timedelta(minutes=minutes)
+    rows = (
+        db.query(TelemetryRecord)
+        .filter(
+            TelemetryRecord.org_id == org_id,
+            TelemetryRecord.node_id == incident_node_id,
+            TelemetryRecord.timestamp >= window_start,
+            TelemetryRecord.timestamp <= incident_ts,
+        )
+        .order_by(TelemetryRecord.timestamp.asc(), TelemetryRecord.id.asc())
+        .all()
+    )
+
+    timeline: list[dict[str, Any]] = []
+    peak_score = 0.0
+    for r in rows:
+        exp = json.loads(r.explainability_json or "{}")
+        readings = json.loads(r.readings_json or "{}")
+        if r.anomaly_score is not None:
+            peak_score = max(peak_score, float(r.anomaly_score))
+        ts_val = r.timestamp.replace(tzinfo=timezone.utc) if r.timestamp.tzinfo is None else r.timestamp.astimezone(timezone.utc)
+        timeline.append(
+            {
+                "id": r.id,
+                "timestamp": ts_val.isoformat(),
+                "risk_level": r.risk_level,
+                "anomaly_score": r.anomaly_score,
+                "readings": readings,
+                "top_contributors": (exp.get("top_contributors") or [])[:3],
+                "precursor_urgency": (exp.get("precursor_dynamics") or {}).get("overall_urgency"),
+                "hri_status": (exp.get("hri_worker_assessment") or {}).get("status"),
+                "localized_zone": (exp.get("hri_worker_assessment") or {}).get("localized_zone"),
+                "exposure_and_fatigue": exp.get("exposure_and_fatigue"),
+            }
+        )
+
+    return {
+        "available": True,
+        "alert_id": target_alert.id if target_alert else None,
+        "node_id": incident_node_id,
+        "incident_timestamp": incident_ts.isoformat() if incident_ts else None,
+        "severity": incident_severity,
+        "title": incident_title,
+        "window_minutes": minutes,
+        "sample_count": len(timeline),
+        "peak_anomaly_score": round(peak_score, 1),
+        "localized_zone": (alert_exp.get("hri_worker_assessment") or {}).get("localized_zone"),
+        "top_xai_drivers": (alert_exp.get("top_contributors") or [])[:4],
+        "exposure_and_fatigue": alert_exp.get("exposure_and_fatigue"),
+        "hri_worker_assessment": alert_exp.get("hri_worker_assessment"),
+        "timeline": timeline,
+    }

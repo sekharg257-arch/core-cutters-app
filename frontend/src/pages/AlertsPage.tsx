@@ -216,6 +216,12 @@ export function AlertsPage({
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
                       {new Date(alert.timestamp).toLocaleString()} • {alert.node_id}
+                      {alert.explainability.precursor_dynamics?.precursor_active
+                        ? ` • Precursor Lead (${alert.explainability.precursor_dynamics.accelerating_channels.join(", ")})`
+                        : ""}
+                      {alert.explainability.hri_worker_assessment?.available
+                        ? ` • HRI: ${alert.explainability.hri_worker_assessment.recommended_hri_action}`
+                        : ""}
                     </p>
                   </div>
 
