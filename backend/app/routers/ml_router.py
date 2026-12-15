@@ -16,6 +16,7 @@ from ..database import get_db
 from ..ml_engine import (
     ARTIFACTS_DIR,
     _load_rf_bundle,
+    get_clean_models_status,
     get_dataset_audit_report,
     get_model_metrics,
     get_real_dataset_metrics,
@@ -55,6 +56,7 @@ def read_ml_metrics(
         "metrics": get_model_metrics(),
         "real_dataset_metrics": get_real_dataset_metrics(),
         "dataset_audit": get_dataset_audit_report(),
+        "clean_models_status": get_clean_models_status(),
         "feedback_samples": feedback_count,
     }
 
