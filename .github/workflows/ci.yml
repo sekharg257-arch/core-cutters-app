@@ -2,9 +2,9 @@ name: CORE CUTTERS CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
 
 jobs:
   backend-tests:

@@ -1,0 +1,18 @@
+[
+  {
+    "model": "vibrations",
+    "device": "cuda",
+    "test_samples": 1996,
+    "rmse": 0.4184,
+    "r2": 0.8837,
+    "checkpoint": "trained_models_gpu\\vibrations_gru.pt"
+  },
+  {
+    "model": "methane_data",
+    "device": "cuda",
+    "test_samples": 23996,
+    "rmse": 9.0354,
+    "r2": -0.1283,
+    "checkpoint": "trained_models_gpu\\methane_data_gru.pt"
+  }
+]

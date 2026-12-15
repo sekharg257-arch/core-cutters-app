@@ -79,18 +79,16 @@ export function ExplainabilityPanel({
         : node2
       : node1 ?? node2;
 
-  if (!primary) return null;
-
-  const exp = primary.explainability;
-  const breakdown = exp.detector_breakdown;
-  const domainRisk = exp.domain_risk_index;
-  const modelName = exp.model_name ?? exp.model;
-  const modelVersion = exp.model_version ?? "3.0.0";
-  const confidence = exp.confidence;
-  const rfProb = exp.rf_probability;
-  const rfClass = exp.rf_predicted_class ?? primary.risk_level;
-  const unsupScore = exp.anomaly_score ?? primary.anomaly_score ?? 0;
-  const fusedScore = exp.fused_risk_score ?? primary.anomaly_score ?? 0;
+  const exp = primary?.explainability;
+  const breakdown = exp?.detector_breakdown;
+  const domainRisk = exp?.domain_risk_index;
+  const modelName = exp?.model_name ?? exp?.model ?? "Hybrid RF + Isolation Forest";
+  const modelVersion = exp?.model_version ?? "3.0.0";
+  const confidence = exp?.confidence;
+  const rfProb = exp?.rf_probability;
+  const rfClass = exp?.rf_predicted_class ?? primary?.risk_level ?? "INSUFFICIENT_DATA";
+  const unsupScore = exp?.anomaly_score ?? primary?.anomaly_score ?? 0;
+  const fusedScore = exp?.fused_risk_score ?? primary?.anomaly_score ?? 0;
 
   return (
     <div className="royal-card p-5 animate-panel-enter">
@@ -110,7 +108,7 @@ export function ExplainabilityPanel({
                   Confidence: {confidence.toFixed(1)}%
                 </span>
               )}
-              {exp.training_accuracy !== undefined && exp.training_accuracy !== null && (
+              {exp?.training_accuracy !== undefined && exp?.training_accuracy !== null ? (
                 <span
                   title={
                     exp.training_accuracy_note ??
@@ -120,20 +118,30 @@ export function ExplainabilityPanel({
                 >
                   Synthetic Fit: {(exp.training_accuracy * 100).toFixed(1)}% (Not Field-Validated)
                 </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-950 border border-amber-600 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/35 font-mono text-[11px] font-semibold">
+                  10-Ch RF: Synthetic Pre-Calibration Fit (Not Field-Validated)
+                </span>
               )}
             </div>
             <p className="text-xs text-[#334155] dark:text-[#E2E8F0]">
-              {modelName} • Primary Focus: {primary.node_id.toUpperCase()}
-              {exp.calibration_applied ? " • Baseline Calibrated" : ""}
-              {exp.noise_filtered_channels && exp.noise_filtered_channels.length > 0
-                ? ` • Denoised: ${exp.noise_filtered_channels.join(", ")}`
-                : ""}
+              {primary
+                ? `${modelName} • Primary Focus: ${primary.node_id.toUpperCase()}${
+                    exp?.calibration_applied ? " • Baseline Calibrated" : ""
+                  }${
+                    exp?.noise_filtered_channels && exp.noise_filtered_channels.length > 0
+                      ? ` • Denoised: ${exp.noise_filtered_channels.join(", ")}`
+                      : ""
+                  }`
+                : "Awaiting live ESP32/RPi5 telemetry for per-node attribution. Offline real-dataset benchmarks remain visible below."}
             </p>
           </div>
         </div>
-        <RiskBadge level={primary.risk_level} />
+        <RiskBadge level={primary?.risk_level ?? "INSUFFICIENT_DATA"} />
       </div>
 
+      {primary && exp && (
+      <>
       <p className="text-sm font-medium mb-4">{exp.summary}</p>
 
       {rfProb !== undefined && (
@@ -298,6 +306,8 @@ export function ExplainabilityPanel({
           </div>
         </div>
       </div>
+      </>
+      )}
 
       {/* Compact Real Public Dataset Validation (Offline Benchmark — Separate from Live ESP32 Score) */}
       <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800">
