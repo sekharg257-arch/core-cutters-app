@@ -1,0 +1,77 @@
+{
+  "model_name": "StructuralConvergence_RF_NoLeakage",
+  "model_version": "1.0.0",
+  "trainer_backend": "numpy_cart_fallback",
+  "target": "HIGH_CONVERGENCE (displacement >= train_panels_p75)",
+  "split_strategy": "panel_grouped_holdout",
+  "train_panels": [
+    "B_Panel_1",
+    "B_Panel_2",
+    "C_Panel_1",
+    "Solid_Panel_4"
+  ],
+  "val_panels": [
+    "B_Panel_3"
+  ],
+  "test_panels": [
+    "C_Panel_2"
+  ],
+  "displacement_threshold": 0.593,
+  "excluded_leakage_features": [
+    "SP1-SP14 (string potentiometer displacement/convergence)",
+    "SG1-SG12 (strain gauges - derived from same loading)",
+    "LVTD1-LVTD12 (LVDT displacement)",
+    "PS1-PS4 (pressure sensors)",
+    "LC1, LC2 (aux load cells)",
+    "SP5A-SP10A (additional displacement)",
+    "P1_Delta, P_Delta, Total_Moment, Live_Airbag_Reaction (derived from target)",
+    "B-2 (panel identifier)"
+  ],
+  "features_used": [
+    "LC3",
+    "LC4",
+    "LC5",
+    "lc_mean_load",
+    "lc_intercell_spread",
+    "lc3_delta_1step",
+    "lc3_delta_3step",
+    "lc4_delta_3step",
+    "lc5_delta_3step",
+    "lc_load_accel",
+    "lc_rolling_std_5",
+    "lc_page_hinkley_drift",
+    "lc_panel_tare_delta",
+    "lc_panel_tare_ratio"
+  ],
+  "test_accuracy": 0.533,
+  "test_precision_macro": 0.6936,
+  "test_recall_macro": 0.6688,
+  "test_f1_macro": 0.5315,
+  "test_roc_auc": 0.5,
+  "confusion_matrix": [
+    [
+      295,
+      0
+    ],
+    [
+      467,
+      238
+    ]
+  ],
+  "feature_importances": {
+    "LC3": 0.0909,
+    "LC4": 0.0686,
+    "LC5": 0.1435,
+    "lc_mean_load": 0.2128,
+    "lc_intercell_spread": 0.0697,
+    "lc3_delta_1step": 0.0252,
+    "lc3_delta_3step": 0.0194,
+    "lc4_delta_3step": 0.0291,
+    "lc5_delta_3step": 0.042,
+    "lc_load_accel": 0.0044,
+    "lc_rolling_std_5": 0.0152,
+    "lc_page_hinkley_drift": 0.0021,
+    "lc_panel_tare_delta": 0.1743,
+    "lc_panel_tare_ratio": 0.1029
+  }
+}

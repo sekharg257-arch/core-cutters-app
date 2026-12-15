@@ -126,3 +126,23 @@ def test_smoothed_short_window_normal_variance_no_false_alarm_and_twa_guard():
     fc = generate_node_forecast([{"timestamp": now, "anomaly_score": score, "readings": curr} for _ in range(6)])
     assert fc["experimental"] is True
     assert "experimental" in fc["methodology_status"].lower()
+
+
+def test_ml_optional_deps_manifest_and_leak_free_artifacts():
+    from pathlib import Path
+    import json
+
+    backend_root = Path(__file__).resolve().parents[1]
+    req_ml = (backend_root / "requirements-ml.txt").read_text(encoding="utf-8")
+    assert "pandas" in req_ml and "openpyxl" in req_ml
+
+    metrics_file = backend_root / "app" / "artifacts" / "core_cutters_clean" / "structural_convergence_noleak_metrics.json"
+    metrics = json.loads(metrics_file.read_text(encoding="utf-8"))
+    assert metrics["model_name"] == "StructuralConvergence_RF_NoLeakage"
+    assert metrics["split_strategy"] == "panel_grouped_holdout"
+    assert any("SP1-SP14" in item for item in metrics["excluded_leakage_features"])
+
+    validator_src = (backend_root / "scripts" / "validate_splits_and_seed.py").read_text(encoding="utf-8")
+    assert "C:/datasets" not in validator_src
+    assert "--data-dir" in validator_src
+

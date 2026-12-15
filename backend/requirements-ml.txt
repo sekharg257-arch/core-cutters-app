@@ -1,0 +1,5 @@
+# Optional offline dataset curation, leak-auditing, and Hugging Face demo dependencies.
+# Core FastAPI runtime dependencies remain minimal inside backend/requirements.txt.
+pandas>=2.2.0
+openpyxl>=3.1.0
+gradio>=4.44.0
