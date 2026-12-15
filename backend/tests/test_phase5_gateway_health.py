@@ -193,3 +193,46 @@ def test_hardware_strapping_pins_regulator_beacon_and_cmr2017_audit():
     assert "CMR-2017-R166" in ids
     assert "CMR-2017-R138" in ids
     assert "19.0%" in ids["CMR-2017-R153"]["content"]
+
+
+def test_smart_helmet_firmware_pins_hri_commands_and_serial_bridge_outbox(tmp_path):
+    helmet_pin = (APP_ROOT / "ESP32_HELMET_FIRMWARE" / "include" / "pin_map.h").read_text(encoding="utf-8")
+    helmet_cpp = (APP_ROOT / "ESP32_HELMET_FIRMWARE" / "src" / "main.cpp").read_text(encoding="utf-8")
+    helmet_ino = (APP_ROOT / "firmware" / "helmet_esp32s3" / "helmet_esp32s3.ino").read_text(encoding="utf-8")
+
+    for src in (helmet_pin, helmet_ino):
+        assert "TPS63020" in src
+    assert "#define PIN_HELMET_I2C_SDA 8" in helmet_pin
+    assert "#define PIN_HELMET_I2C_SCL 9" in helmet_pin
+    assert "#define PIN_HELMET_SOS_BTN   0" in helmet_pin
+
+    for cmd in ("EVACUATE_BUZZER", "LED_STROBE_WARN", "ACK_SOS_RESCUE_DISPATCHED", "SAFE_ALL_CLEAR"):
+        assert cmd in helmet_cpp
+        assert cmd in helmet_ino
+    assert "SYNC_BEACON" in helmet_cpp
+    assert "SYNC_BEACON" in helmet_ino
+
+    bridge = _load_module("rpi5_serial_bridge_outbox", APP_ROOT / "gateway" / "rpi5_serial_bridge.py")
+    con = bridge._init_buffer_db(str(tmp_path / "serial_bridge.db"))
+    bridge._enqueue(con, {"node_id": "helmet_1", "node_type": "wearable", "readings": {"sos_pressed": True}})
+    count_before = con.execute("SELECT COUNT(*) FROM pending_packets").fetchone()[0]
+    assert count_before == 1
+
+    class FakeResp:
+        def __init__(self, code):
+            self.status_code = code
+            self.text = "err"
+
+    class FakeClient:
+        def __init__(self, code):
+            self.code = code
+
+        def post(self, *_args, **_kwargs):
+            return FakeResp(self.code)
+
+    bridge._drain_buffer(con, FakeClient(401), "http://invalid/ingest", "bad_key")
+    assert con.execute("SELECT COUNT(*) FROM pending_packets").fetchone()[0] == 1
+    bridge._drain_buffer(con, FakeClient(200), "http://invalid/ingest", "good_key")
+    assert con.execute("SELECT COUNT(*) FROM pending_packets").fetchone()[0] == 0
+    con.close()
+
