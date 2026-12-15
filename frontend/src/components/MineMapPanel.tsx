@@ -33,6 +33,7 @@ export function MineMapPanel({
 
   const r1: RiskLevel = node1?.risk_level ?? "INSUFFICIENT_DATA";
   const r2: RiskLevel = node2?.risk_level ?? "INSUFFICIENT_DATA";
+  const shortRisk = (risk: RiskLevel): string => (risk === "INSUFFICIENT_DATA" ? "NO DATA" : risk);
   const c1 = COLOR_FOR_RISK[r1];
   const c2 = COLOR_FOR_RISK[r2];
   const cross =
@@ -211,8 +212,8 @@ export function MineMapPanel({
             <text textAnchor="middle" y="-6" fill={dark ? "#F8FAFC" : "#090D16"} className="text-[11px] font-bold">
               NODE 1
             </text>
-            <text textAnchor="middle" y="8" fill={c1} className="text-[10px] font-bold">
-              {r1}
+            <text textAnchor="middle" y="8" fill={c1} className="text-[9px] font-bold tracking-tight">
+              {shortRisk(r1)}
             </text>
             <rect x="-72" y="39" width="144" height="16" rx="4" fill={dark ? "#0F172A" : "#FFFFFF"} />
             <text textAnchor="middle" y="50" fill={dark ? "#E2E8F0" : "#1E293B"} className="text-[10px] font-semibold">
@@ -262,8 +263,8 @@ export function MineMapPanel({
             <text textAnchor="middle" y="-5" fill={dark ? "#F8FAFC" : "#090D16"} className="text-[11px] font-bold">
               NODE 2
             </text>
-            <text textAnchor="middle" y="9" fill={c2} className="text-[10px] font-bold">
-              {r2}
+            <text textAnchor="middle" y="9" fill={c2} className="text-[9px] font-bold tracking-tight">
+              {shortRisk(r2)}
             </text>
             <rect x="-86" y="37" width="172" height="16" rx="4" fill={dark ? "#0F172A" : "#FFFFFF"} />
             <text textAnchor="middle" y="48" fill={dark ? "#E2E8F0" : "#1E293B"} className="text-[10px] font-semibold">
