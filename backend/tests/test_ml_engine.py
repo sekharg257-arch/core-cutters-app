@@ -146,3 +146,78 @@ def test_ml_optional_deps_manifest_and_leak_free_artifacts():
     assert "C:/datasets" not in validator_src
     assert "--data-dir" in validator_src
 
+
+def test_missing_rf_and_gitignored_clean_artifacts_fallback(tmp_path, monkeypatch, client):
+    import shutil
+    from app import ml_engine
+
+    # 1. Verify runtime scoring degrades gracefully to unsupervised fallback when rf_mine_model.joblib is absent
+    empty_artifacts = tmp_path / "artifacts"
+    empty_clean = empty_artifacts / "core_cutters_clean"
+    empty_clean.mkdir(parents=True)
+    for meta_name in ("clean_models_manifest.json", "gpu_metrics.json", "structural_convergence_noleak_metrics.json"):
+        src = ml_engine.CLEAN_ARTIFACTS_DIR / meta_name
+        shutil.copy2(src, empty_clean / meta_name)
+
+    try:
+        with monkeypatch.context() as mp:
+            mp.setattr(ml_engine, "ARTIFACTS_DIR", empty_artifacts)
+            mp.setattr(ml_engine, "CLEAN_ARTIFACTS_DIR", empty_clean)
+            ml_engine._load_rf_bundle.cache_clear()
+
+            status = ml_engine.get_clean_models_status()
+            assert status["runtime_rf_artifact"] == "FALLBACK_UNSUPERVISED_ONLY"
+            assert status["manifest_present"] is True
+            assert status["gpu_metrics_present"] is True
+            assert status["noleak_metrics_present"] is True
+            assert status["summary"]["missing_optional"] >= 10
+            assert status["models"]["B_Panel_1_clean.joblib"]["leakage_warning"] is True
+            assert status["models"]["structural_convergence_noleak.joblib"]["leakage_warning"] is False
+            assert status["models"]["structural_convergence_noleak.joblib"]["status"] == "MISSING_OPTIONAL_ARTIFACT"
+
+            res_joblib = ml_engine.load_optional_clean_artifact("B_Panel_1_clean.joblib")
+            assert res_joblib["available"] is False
+            assert res_joblib["status"] == "MISSING_OPTIONAL_ARTIFACT"
+            assert res_joblib["fallback_active"] is True
+
+            res_pt = ml_engine.load_optional_clean_artifact("vibrations_gru.pt")
+            assert res_pt["available"] is False
+            assert res_pt["fallback_active"] is True
+
+            now = datetime.now(timezone.utc)
+            rd = {
+                "mq4_adc": 615,
+                "mq135_adc": 535,
+                "mq2_adc": 570,
+                "temp_c": 27.5,
+                "humidity_pct": 62.0,
+                "tilt_detected": False,
+                "accel_x": 0.01,
+                "accel_y": -0.01,
+                "accel_z": 1.0,
+                "gyro_x": 0.0,
+                "gyro_y": 0.0,
+                "gyro_z": 0.0,
+                "piezo_adc": 140,
+                "hx711_raw": 124500,
+                "distance_cm": 185.0,
+            }
+            h = evaluate_sensor_health("node_1", rd, DEFAULT_SENSOR_STATUS["node_1"], now, now=now)
+            hist = [{"timestamp": now, "readings": rd, "health": h} for _ in range(12)]
+            score, risk, exp = analyze_telemetry("node_1", rd, h, hist)
+            assert score is not None and risk == "SAFE"
+            assert exp["rf_probability"] == 0.0
+    finally:
+        ml_engine._load_rf_bundle.cache_clear()
+
+    # 2. Verify /api/v1/ml/metrics exposes clean_models_status alignment summary
+    from tests.conftest import login_as
+
+    viewer_hdrs = login_as(client, "viewer", "Viewer@1234")
+    resp = client.get("/api/v1/ml/metrics", headers=viewer_hdrs)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert "clean_models_status" in body
+    assert body["clean_models_status"]["runtime_rf_artifact"] == "AVAILABLE"
+
+

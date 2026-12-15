@@ -9,7 +9,7 @@ import httpx
 
 from app.ai_advisor import generate_ai_advisory, reset_ai_cache
 from app.config import get_settings
-from app.ml_engine import ARTIFACTS_DIR, analyze_telemetry
+from app.ml_engine import ARTIFACTS_DIR, _load_rf_bundle, analyze_telemetry, get_model_metrics
 from app.sensor_health import DEFAULT_SENSOR_STATUS, evaluate_sensor_health
 from app.simulator import TelemetrySimulator
 from scripts.train_rf_model import train_and_save
@@ -109,14 +109,22 @@ def test_train_rf_model_csv_retraining(tmp_path):
         rows.append(f"{2750 + i},{2200 + i},{2550 + i},34.0,68.0,{2550 + i},{145000 + i},162.0,CRITICAL")
     csv_file.write_text("\n".join(rows), encoding="utf-8")
 
-    # Save metrics to temp inspection without clobbering prod artifact?
-    # train_and_save updates artifacts cleanly and produces valid metrics, then restore synthetic artifact.
-    metrics_csv = train_and_save(csv_file)
+    # Snapshot tracked artifact files before CSV retrain test so pytest never leaves git dirty
+    tracked = ("rf_mine_model.joblib", "rf_subsidence_model.pkl", "model_metrics.json")
+    snapshots = {
+        name: (ARTIFACTS_DIR / name).read_bytes()
+        for name in tracked
+        if (ARTIFACTS_DIR / name).is_file()
+    }
     try:
+        metrics_csv = train_and_save(csv_file)
         assert metrics_csv["data_source"] == "csv:telemetry_export.csv"
         assert metrics_csv["accuracy"] >= 0.85
     finally:
-        train_and_save(None)
+        for name, data in snapshots.items():
+            (ARTIFACTS_DIR / name).write_bytes(data)
+        _load_rf_bundle.cache_clear()
+        get_model_metrics.cache_clear()
 
 
 def test_gemini_ai_advisor_parsing_caching_and_fallback(client, monkeypatch):
