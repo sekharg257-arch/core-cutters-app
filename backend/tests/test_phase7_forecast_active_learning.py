@@ -6,7 +6,7 @@ import json
 import numpy as np
 
 from app.forecaster import analyze_piezo_fft, estimate_fukuzono_time_to_critical
-from app.ml_engine import ARTIFACTS_DIR, get_model_metrics
+from app.ml_engine import ARTIFACTS_DIR, _load_rf_bundle, get_model_metrics
 from tests.conftest import login_as
 
 
@@ -143,6 +143,12 @@ def test_active_learning_feedback_retrain_and_esp32_export(client):
     assert retrain_no_swap.json()["feedback_samples_used"] >= 1
 
     # Simulate an older lower-F1 model metric to verify hot-swap when F1 strictly improves
+    tracked = ("rf_mine_model.joblib", "rf_subsidence_model.pkl", "model_metrics.json")
+    snapshots = {
+        name: (ARTIFACTS_DIR / name).read_bytes()
+        for name in tracked
+        if (ARTIFACTS_DIR / name).is_file()
+    }
     metrics_path = ARTIFACTS_DIR / "model_metrics.json"
     orig_metrics = metrics_path.read_text(encoding="utf-8")
     try:
@@ -156,7 +162,9 @@ def test_active_learning_feedback_retrain_and_esp32_export(client):
         assert retrain_swap.json()["swapped"] is True
         assert retrain_swap.json()["new_f1"] > 0.80
     finally:
-        metrics_path.write_text(orig_metrics, encoding="utf-8")
+        for name, data in snapshots.items():
+            (ARTIFACTS_DIR / name).write_bytes(data)
+        _load_rf_bundle.cache_clear()
         get_model_metrics.cache_clear()
 
     # ESP32 TinyML header export

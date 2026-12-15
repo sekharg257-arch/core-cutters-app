@@ -197,12 +197,22 @@ These accounts are created only outside production mode. Production startup disa
 
 ---
 
-## Running Tests
+## Running Tests & Regenerating Local ML Artifacts
 ```powershell
 cd backend
 .\.venv\Scripts\python.exe -m pytest .\tests -v
 ```
 *(Gateway unit tests: `.\backend\.venv\Scripts\python.exe -m pytest .\RASPBERRY_PI_GATEWAY\test_gateway_service.py -v`)*
+
+To regenerate local ML artifacts cleanly on a fresh clone (optional `core_cutters_clean/*.joblib` and `*.pt` checkpoints are gitignored and fall back deterministically if absent):
+```powershell
+cd backend
+.\.venv\Scripts\python.exe .\scripts\train_rf_model.py
+.\.venv\Scripts\python.exe .\scripts\train_real_datasets.py
+# Optional Excel/panel leakage audit (requires backend/requirements-ml.txt):
+.\.venv\Scripts\python.exe -m pip install -r requirements-ml.txt
+.\.venv\Scripts\python.exe .\scripts\fix_structural_leakage.py
+```
 
 ---
 
