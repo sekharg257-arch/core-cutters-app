@@ -111,8 +111,14 @@ export function ExplainabilityPanel({
                 </span>
               )}
               {exp.training_accuracy !== undefined && exp.training_accuracy !== null && (
-                <span className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-400 border border-sky-500/30 font-mono text-[11px] font-semibold">
-                  RF Train Acc: {(exp.training_accuracy * 100).toFixed(1)}%
+                <span
+                  title={
+                    exp.training_accuracy_note ??
+                    "Synthetic 10-channel UCI-calibrated fit only (not field-validated accuracy)."
+                  }
+                  className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35 font-mono text-[11px] font-semibold"
+                >
+                  Synthetic Fit: {(exp.training_accuracy * 100).toFixed(1)}% (Not Field-Validated)
                 </span>
               )}
             </div>
@@ -303,9 +309,13 @@ export function ExplainabilityPanel({
             </h4>
           </div>
           {realBenchmarks?.summary && (
-            <span className="px-2 py-0.5 rounded bg-sky-500/10 border border-sky-500/30 font-mono text-[11px] text-sky-600 dark:text-sky-400 font-semibold">
-              Avg F1: {(realBenchmarks.summary.avg_f1_macro * 100).toFixed(1)}% • Avg Acc:{" "}
-              {(realBenchmarks.summary.avg_accuracy * 100).toFixed(1)}%
+            <span
+              title="On heavily imbalanced datasets (up to 44:1), raw accuracy is skewed by the majority class; evaluate Macro-F1 and ROC-AUC / PR-AUC."
+              className="px-2 py-0.5 rounded bg-sky-500/10 border border-sky-500/30 font-mono text-[11px] text-sky-600 dark:text-sky-400 font-semibold"
+            >
+              Avg Macro-F1: {(realBenchmarks.summary.avg_f1_macro * 100).toFixed(1)}% • Avg ROC-AUC:{" "}
+              {(realBenchmarks.summary.avg_roc_auc * 100).toFixed(1)}% (Raw Acc:{" "}
+              {(realBenchmarks.summary.avg_accuracy * 100).toFixed(1)}%)
             </span>
           )}
         </div>

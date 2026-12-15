@@ -79,3 +79,50 @@ def test_constant_baseline_zero_mad_handled_cleanly():
     assert score_diff is not None
     assert risk_diff in ("WARNING", "CRITICAL")
     assert "shifted from constant baseline" in exp_diff["top_contributors"][0]["summary"]
+
+
+def test_smoothed_short_window_normal_variance_no_false_alarm_and_twa_guard():
+    from app.forecaster import generate_node_forecast
+
+    now = datetime.now(timezone.utc)
+    hist = []
+    for i in range(12):
+        delta = (i % 4 - 1.5) * 8.0
+        rd = {
+            "mq4_adc": 610 + delta,
+            "mq135_adc": 535 + delta * 0.8,
+            "mq2_adc": 575 + delta * 0.9,
+            "temp_c": 27.5 + (i % 2) * 0.2,
+            "humidity_pct": 62.0 + (i % 3) * 0.5,
+            "tilt_detected": False,
+            "accel_x": 0.01,
+            "accel_y": -0.01,
+            "accel_z": 1.0,
+            "gyro_x": 0.02,
+            "gyro_y": -0.02,
+            "gyro_z": 0.0,
+            "piezo_adc": 145 + (i % 3) * 6.0,
+            "hx711_raw": 124500 + (i % 3) * 90.0,
+            "distance_cm": 185.0 + (i % 2) * 0.2,
+        }
+        h = evaluate_sensor_health("node_1", rd, DEFAULT_SENSOR_STATUS["node_1"], now, now=now)
+        hist.append({"timestamp": now, "readings": rd, "health": h})
+
+    curr = dict(hist[-1]["readings"])
+    curr["mq4_adc"] = 626
+    curr["piezo_adc"] = 160
+    curr_h = evaluate_sensor_health("node_1", curr, DEFAULT_SENSOR_STATUS["node_1"], now, now=now)
+    score, risk, exp = analyze_telemetry("node_1", curr, curr_h, hist)
+    assert score is not None
+    assert risk == "SAFE"
+    assert exp["model_is_synthetic"] is True
+    assert "not field-validated" in exp["training_accuracy_note"].lower()
+    assert exp["precursor_dynamics"]["experimental"] is True
+    assert exp["exposure_and_fatigue"]["calibrated_ppm_required"] is True
+    assert exp["exposure_and_fatigue"]["calibration_verified"] is False
+    assert exp["exposure_and_fatigue"]["stel_15m_pct"] is None
+    assert exp["exposure_and_fatigue"]["dose_status"] == "UNAVAILABLE_UNCALIBRATED"
+
+    fc = generate_node_forecast([{"timestamp": now, "anomaly_score": score, "readings": curr} for _ in range(6)])
+    assert fc["experimental"] is True
+    assert "experimental" in fc["methodology_status"].lower()

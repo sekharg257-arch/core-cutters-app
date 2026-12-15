@@ -111,13 +111,15 @@ export interface PrecursorDynamics {
 
 export interface ExposureAndFatigue {
   available: boolean;
-  stel_15m_pct: number;
-  twa_8h_pct: number;
+  calibrated_ppm_required?: boolean;
+  calibration_verified?: boolean;
+  stel_15m_pct: number | null;
+  twa_8h_pct: number | null;
   co_15m_mean_ppm: number | null;
   h2s_15m_mean_ppm: number | null;
   heat_fatigue_score: number;
   fatigue_status: "NOMINAL" | "MODERATE" | "ELEVATED" | "CRITICAL";
-  dose_status: "NOMINAL" | "ELEVATED" | "CRITICAL";
+  dose_status: "NOMINAL" | "ELEVATED" | "CRITICAL" | "UNAVAILABLE_UNCALIBRATED";
   exposure_factors: string[];
 }
 
@@ -151,6 +153,9 @@ export interface ExplainabilityData {
   model_name?: string;
   model_version?: string;
   training_accuracy?: number;
+  model_is_synthetic?: boolean;
+  training_data_source?: string;
+  training_accuracy_note?: string;
   confidence?: number;
   rf_probability?: number;
   rf_hazard_score?: number;

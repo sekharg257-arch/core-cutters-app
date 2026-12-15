@@ -5,7 +5,7 @@
  *
  * Electrical & RF Integrity Notes:
  * - Supply rails: 100 uF + 0.1 uF decoupling capacitors across 3.3V/GND & 5V/GND.
- * - LoRa RA-02 (433 MHz, 3.3V) NSS on GPIO 5; TDMA anti-collision slot [500..950ms] (millis() % 1000).
+ * - LoRa RA-02 / SX1262 (433 MHz, 3.3V) NSS on GPIO 5; TDMA slot [500..950ms] aligned to Gateway SYNC_BEACON.
  * - EMA filtering (alpha = 0.25) suppresses single-frame ADC spikes while preserving pinned 0/4095 faults.
  */
 
@@ -29,7 +29,20 @@ bool emaReady = false;
 float emaMq2 = 0.0f;
 
 unsigned long lastSendMs = 0;
+unsigned long lastBeaconAnchorMs = 0;
+bool beaconSynced = false;
+const unsigned long SUPERFRAME_MS = 2000;
+const unsigned long BEACON_TIMEOUT_MS = 30000;
 const unsigned long SAMPLE_INTERVAL_MS = 2500;
+
+void pollGatewaySyncBeacon() {
+  if (!Serial.available()) return;
+  String line = Serial.readStringUntil('\n');
+  if (line.indexOf("SYNC_BEACON") >= 0) {
+    lastBeaconAnchorMs = millis();
+    beaconSynced = true;
+  }
+}
 
 void setup() {
   Serial.begin(115200);
@@ -47,10 +60,19 @@ void setup() {
 }
 
 void loop() {
+  pollGatewaySyncBeacon();
   unsigned long nowMs = millis();
-  unsigned long tdmaSlot = nowMs % 1000UL;
-  // LoRa RA-02 TDMA Node 2 anti-collision window: [500..950ms]
-  if (tdmaSlot < 500UL || tdmaSlot >= 950UL || (nowMs - lastSendMs < SAMPLE_INTERVAL_MS)) return;
+  if (beaconSynced && (nowMs - lastBeaconAnchorMs > BEACON_TIMEOUT_MS)) {
+    beaconSynced = false;
+  }
+  if (nowMs - lastSendMs < SAMPLE_INTERVAL_MS) return;
+  if (beaconSynced) {
+    unsigned long tdmaSlot = (nowMs - lastBeaconAnchorMs) % SUPERFRAME_MS;
+    // Beacon-aligned LoRa TDMA Node 2 slot: [500..950ms] relative to Gateway SYNC_BEACON
+    if (tdmaSlot < 500UL || tdmaSlot >= 950UL) return;
+  } else {
+    delay(random(220, 420));
+  }
   lastSendMs = nowMs;
 
   int rawMq2 = analogRead(PIN_MQ2);

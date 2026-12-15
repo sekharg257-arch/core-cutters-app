@@ -318,17 +318,37 @@ def extract_feature_vector(
     return features, tilt_triggered
 
 
-def _robust_z_score(value: float, history_vals: list[float]) -> tuple[float | None, float]:
+_CHANNEL_NOISE_FLOORS: dict[str, float] = {
+    "mq4_adc": 18.0,
+    "mq2_adc": 18.0,
+    "mq135_adc": 16.0,
+    "piezo_adc": 22.0,
+    "distance_cm": 0.8,
+    "hx711_raw": 350.0,
+    "temp_c": 0.5,
+    "humidity_pct": 1.5,
+    "accel_mag": 0.04,
+    "gyro_mag": 0.3,
+}
+
+
+def _robust_z_score(
+    value: float,
+    history_vals: list[float],
+    noise_floor: float = 0.0,
+) -> tuple[float | None, float]:
     arr = np.asarray(history_vals, dtype=float)
     median = float(np.median(arr))
     mad = float(np.median(np.abs(arr - median)))
     std = float(np.std(arr))
+    # Short-window stabilization: prevent small-window smoothing/MAD collapse false alarms
+    short_window_scale = 1.0 + max(0, 24 - len(arr)) * 0.035
     if mad > 1e-6:
-        # Prevent small-sample MAD collapse from causing false spikes on nominal variance.
-        effective_sigma = max(mad / 0.6745, 0.65 * std)
+        effective_sigma = max(mad / 0.6745, 0.65 * std, noise_floor) * short_window_scale
         return (value - median) / effective_sigma, median
     if std > 1e-6:
-        return (value - float(np.mean(arr))) / std, median
+        effective_sigma = max(std, noise_floor) * short_window_scale
+        return (value - float(np.mean(arr))) / effective_sigma, median
     if abs(value - median) <= 1e-6:
         return 0.0, median
     return None, median
@@ -338,18 +358,21 @@ def _temporal_rate_score(
     current_feats: dict[str, float],
     per_feature_history: dict[str, list[float]],
 ) -> tuple[float, list[str]]:
-    """Detect sudden step-changes compared to recent step-to-step deltas."""
+    """Detect sudden step-changes compared to recent smoothed step-to-step deltas."""
     max_delta_z = 0.0
     rapid_notes: list[str] = []
     for k, val in current_feats.items():
         hist = per_feature_history.get(k, [])
         if len(hist) < 4:
             continue
-        diffs = np.abs(np.diff(np.asarray(hist[-12:], dtype=float)))
-        curr_diff = abs(val - hist[-1])
+        diffs = np.abs(np.diff(np.asarray(hist[-16:], dtype=float)))
+        # Compare against 2-frame recent reference to prevent EMA smoothing vs raw mismatch false spikes
+        recent_ref = float(0.65 * hist[-1] + 0.35 * hist[-2])
+        curr_diff = abs(val - recent_ref)
         med_diff = float(np.median(diffs))
         mad_diff = float(np.median(np.abs(diffs - med_diff)))
-        scale = max(mad_diff * 1.4826, float(np.std(diffs)), 1e-6)
+        floor = _CHANNEL_NOISE_FLOORS.get(k, 1.0)
+        scale = max(mad_diff * 1.4826, float(np.std(diffs)), floor)
         if med_diff < 1e-6 and curr_diff < 1e-6:
             continue
         dz = max(0.0, (curr_diff - med_diff) / scale)
@@ -707,6 +730,8 @@ def _extract_precursor_dynamics(
         summary = "No sustained accelerating pre-accident precursor trend detected."
 
     return {
+        "experimental": True,
+        "experimental_notice": "Experimental 5m/15m precursor kinematic score — not validated on real underground mine failure datasets.",
         "horizon_minutes": [5, 15],
         "timestamp_mode": "real_timestamps" if using_real_timestamps else "sample_window_fallback",
         "overall_urgency": overall_urgency,
@@ -1117,13 +1142,6 @@ def _compute_exposure_and_fatigue(
     co_15_mean = sum(co_15) / len(co_15) if co_15 else None
     h2s_15_mean = sum(h2s_15) / len(h2s_15) if h2s_15 else None
 
-    stel_15m_pct = 0.0
-    if co_15_mean is not None:
-        stel_15m_pct += (co_15_mean / 100.0) * 100.0
-    if h2s_15_mean is not None:
-        stel_15m_pct += (h2s_15_mean / 15.0) * 100.0
-    stel_15m_pct = round(min(999.0, stel_15m_pct), 1)
-
     # 8-hr TWA cumulative dose (CO=25 ppm TWA, H2S=10 ppm TWA across 480 min)
     twa_window = [s for s in samples if s[0] <= 480.0]
     co_8h = [s[1] for s in twa_window if s[1] is not None]
@@ -1133,12 +1151,29 @@ def _compute_exposure_and_fatigue(
     co_8h_mean = sum(co_8h) / len(co_8h) if co_8h else None
     h2s_8h_mean = sum(h2s_8h) / len(h2s_8h) if h2s_8h else None
 
-    twa_8h_pct = 0.0
-    if co_8h_mean is not None:
-        twa_8h_pct += (co_8h_mean / 25.0) * 100.0 * twa_weight
-    if h2s_8h_mean is not None:
-        twa_8h_pct += (h2s_8h_mean / 10.0) * 100.0 * twa_weight
-    twa_8h_pct = round(min(999.0, twa_8h_pct), 1)
+    cal_flag = str(readings.get("calibration_status", "")).strip().upper()
+    ppm_uncalibrated = cal_flag in {"NOT_CALIBRATED", "UNCALIBRATED"} or (readings.get("ppm_calibrated") is False)
+    has_calibrated_ppm = (
+        not ppm_uncalibrated
+        and any(v is not None for v in (co_15_mean, h2s_15_mean, co_8h_mean, h2s_8h_mean))
+    )
+
+    stel_15m_pct: float | None = None
+    twa_8h_pct: float | None = None
+    if has_calibrated_ppm:
+        stel_val = 0.0
+        if co_15_mean is not None:
+            stel_val += (co_15_mean / 100.0) * 100.0
+        if h2s_15_mean is not None:
+            stel_val += (h2s_15_mean / 15.0) * 100.0
+        stel_15m_pct = round(min(999.0, stel_val), 1)
+
+        twa_val = 0.0
+        if co_8h_mean is not None:
+            twa_val += (co_8h_mean / 25.0) * 100.0 * twa_weight
+        if h2s_8h_mean is not None:
+            twa_val += (h2s_8h_mean / 10.0) * 100.0 * twa_weight
+        twa_8h_pct = round(min(999.0, twa_val), 1)
 
     # Heat-Fatigue Score (0 - 100) from sustained HR, body temp, and ambient heat/humidity
     hr_curr = _to_float(readings.get("heart_rate_bpm") if readings.get("heart_rate_bpm") is not None else readings.get("worker_hr_bpm"))
@@ -1157,26 +1192,33 @@ def _compute_exposure_and_fatigue(
         if heat_fatigue_score >= 78.0
         else ("ELEVATED" if heat_fatigue_score >= 48.0 else ("MODERATE" if heat_fatigue_score >= 25.0 else "NOMINAL"))
     )
-    dose_status = (
-        "CRITICAL"
-        if (stel_15m_pct >= 100.0 or twa_8h_pct >= 100.0)
-        else ("ELEVATED" if (stel_15m_pct >= 60.0 or twa_8h_pct >= 50.0) else "NOMINAL")
-    )
+    if not has_calibrated_ppm:
+        dose_status = "UNAVAILABLE_UNCALIBRATED"
+    elif (stel_15m_pct or 0.0) >= 100.0 or (twa_8h_pct or 0.0) >= 100.0:
+        dose_status = "CRITICAL"
+    elif (stel_15m_pct or 0.0) >= 60.0 or (twa_8h_pct or 0.0) >= 50.0:
+        dose_status = "ELEVATED"
+    else:
+        dose_status = "NOMINAL"
 
     factors: list[str] = []
-    if stel_15m_pct >= 60.0:
+    if stel_15m_pct is not None and stel_15m_pct >= 60.0:
         factors.append(f"15-min STEL toxic gas burden at {stel_15m_pct:.1f}%")
-    if twa_8h_pct >= 50.0:
+    if twa_8h_pct is not None and twa_8h_pct >= 50.0:
         factors.append(f"8-hr shift TWA cumulative dose at {twa_8h_pct:.1f}%")
+    if not has_calibrated_ppm:
+        factors.append("Calibrated ppm CO/H2S sensor required for TWA/STEL dose calculation (raw ADC ignored)")
     if heat_fatigue_score >= 48.0:
         factors.append(f"Physiological heat-fatigue index {heat_fatigue_score:.1f}/100 ({fatigue_status})")
 
     return {
         "available": any(v is not None for v in (co_15_mean, h2s_15_mean, hr_curr, btemp_curr, amb_temp)),
+        "calibrated_ppm_required": True,
+        "calibration_verified": has_calibrated_ppm,
         "stel_15m_pct": stel_15m_pct,
         "twa_8h_pct": twa_8h_pct,
-        "co_15m_mean_ppm": round(co_15_mean, 2) if co_15_mean is not None else None,
-        "h2s_15m_mean_ppm": round(h2s_15_mean, 2) if h2s_15_mean is not None else None,
+        "co_15m_mean_ppm": round(co_15_mean, 2) if (has_calibrated_ppm and co_15_mean is not None) else None,
+        "h2s_15m_mean_ppm": round(h2s_15_mean, 2) if (has_calibrated_ppm and h2s_15_mean is not None) else None,
         "heat_fatigue_score": heat_fatigue_score,
         "fatigue_status": fatigue_status,
         "dose_status": dose_status,
@@ -1244,9 +1286,11 @@ def _evaluate_hri_worker_assessment(
 
     zone_info = estimate_rssi_tunnel_zone(node_id, readings)
     exp = exposure_and_fatigue or _compute_exposure_and_fatigue(readings)
-    if exp.get("stel_15m_pct", 0.0) >= 60.0 or exp.get("twa_8h_pct", 0.0) >= 50.0:
+    stel_val = exp.get("stel_15m_pct")
+    twa_val = exp.get("twa_8h_pct")
+    if (stel_val is not None and stel_val >= 60.0) or (twa_val is not None and twa_val >= 50.0):
         compound_hazards.append(
-            f"Cumulative gas exposure burden (15m STEL {exp['stel_15m_pct']:.1f}%, 8h TWA {exp['twa_8h_pct']:.1f}%)"
+            f"Cumulative gas exposure burden (15m STEL {stel_val or 0.0:.1f}%, 8h TWA {twa_val or 0.0:.1f}%)"
         )
     if exp.get("heat_fatigue_score", 0.0) >= 48.0:
         compound_hazards.append(
@@ -1641,7 +1685,7 @@ def analyze_telemetry(
 
     for k in common_keys:
         val = denoised_feats[k]
-        z, median = _robust_z_score(val, per_feature_history[k])
+        z, median = _robust_z_score(val, per_feature_history[k], noise_floor=_CHANNEL_NOISE_FLOORS.get(k, 0.0))
         label, domain = FEATURE_LABELS.get(k, (k, "environment"))
         if z is None:
             abs_z = 5.0
@@ -1839,6 +1883,11 @@ def analyze_telemetry(
         "model_name": MODEL_NAME,
         "model_version": MODEL_VERSION,
         "training_accuracy": training_accuracy,
+        "model_is_synthetic": "synthetic" in str(metrics.get("data_source", "")).lower(),
+        "training_data_source": metrics.get("data_source", "synthetic_10ch_uci_calibrated_v3"),
+        "training_accuracy_note": (
+            "Synthetic 10-channel fit only (calibrated to UCI priors; not field-validated mine accuracy)."
+        ),
         "confidence": confidence_pct,
         "rf_probability": rf_out["rf_probability"],
         "rf_hazard_score": round(float(rf_out["rf_hazard_score"]), 1),

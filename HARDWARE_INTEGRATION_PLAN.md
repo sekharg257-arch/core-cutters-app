@@ -119,15 +119,15 @@ After the relevant phase is approved and implemented, add:
 - `MQTT_CONFIGURATION.md`, `TELEMETRY_SCHEMA.md`, `DEVICE_REGISTRATION_GUIDE.md`, and `CLOUD_INTEGRATION_GUIDE.md`.
 - `HARDWARE_TEST_REPORT.md` that records only tests actually performed.
 
-## 7. Open questions blocking Phase 2
+## 7. Resolution of Pre-PCB Engineering Questions (Phase 2 Hardware Alignment)
 
-Do not finalize wiring or GPIO assignments until the board/module details below are known. `Unknown` is an acceptable answer; it means the affected connection remains unapproved.
+All 7 pre-PCB questions are now formally specified (physical bench continuity & multi-meter checks still remain mandatory before powering custom boards):
 
-1. Exact Node 1 ESP32 board model and revision (for example, ESP32-WROOM DevKit vs ESP32-S3); does it have PSRAM, and are GPIO 16/17 already used?
-2. Exact Node 2 ESP32 board model and revision.
-3. Part numbers or board labels for the MQ-4/MQ-135/MQ-2 modules and their analog-output maximum voltage.
-4. Exact ultrasonic model/variant (including JSN-SR04T revision if that is the fitted unit) and ECHO output voltage.
-5. MPU6050 breakout model and logic-voltage details; HX711 board and load-cell rating/capacity; piezo conditioning circuit; buzzer voltage/current and driver module.
-6. Available supply rails and ratings for each node (ESP32 input, MQ heater supply, sensor rails, load cell, and actuators).
-7. Raspberry Pi 5 OS/version and whether the intended MQTT broker is already present. No broker or cloud provider will be activated without approval.
+1. **Node 1 ESP32 Model & PSRAM Pin Allocation:** Standardize on non-PSRAM `ESP32-WROOM-32` (`38-pin DevKitC`). Because `GPIO 16/17` remain unused on WROOM, `HX711` (`DT/SCK`) is guarded via `CC_GPIO_16_17_RESERVED`, while LoRa `RA-02 / SX1262` SPI stays on `NSS=5, SCK=18, MISO=19, MOSI=23`.
+2. **Node 2 ESP32 Model & Inventory:** Standardize on `ESP32-WROOM-32` (`MQ-2` on `GPIO 34`, `LED GPIO 2`, `Buzzer GPIO 15`, `LoRa NSS GPIO 5`). `DHT11` remains unpopulated (`NOT_INSTALLED` / `SENSOR_OFFLINE`) until physical hardware is fitted.
+3. **Gas Sensor Modules & Logic Protection:** Tunnel nodes run `5V` heater rails for `MQ-4`/`MQ-2`/`MQ-135` alongside poster calibrated gas options (`TGS2610-E00`, `ZE16B-CO`, electrochemical `O2`) routed only to ADC1 (`GPIO 32/34/35`) with `1 kΩ + 100 nF` protection and Zener/divider clamping where any analog output can exceed `3.3V`. Raw ADC is never presented as calibrated `ppm` without clean-air/span calibration.
+4. **Ultrasonic Strapping-Safe Pins & ECHO Voltage Divider:** Moved `US_TRIG` off boot-strapping `GPIO 12` (internal `VDD_SDIO` flash-voltage strapping pin) to **`GPIO 27`**, moved `US_ECHO` to **`GPIO 13`** behind a `1 kΩ / 2 kΩ` resistive divider (`5V -> 3.33V`), and reassigned `SW-520D` tilt cleanly to **`GPIO 25`** (`INPUT_PULLUP`).
+5. **IMU, Load Cell, Piezo Conditioning & Buzzer Driver:** `MPU6050` shares `3.3V` `I²C` (`GPIO 21/22` with `4.7 kΩ` pull-ups); `Piezo` on `GPIO 33` includes `1 MΩ` bleed + `3.3V` Zener clamp (`BZX84C3V3`); active buzzer uses low-side NPN (`2N2222`/`S8050` + `1 kΩ` base + `1N4148` flyback) on `GPIO 26` / `15`.
+6. **Power Supply & Smart Helmet Regulator Selection:** Tunnel nodes use `12V 5200mAh` packs stepping down to isolated `5V` (MQ heaters + ultrasonic) and `3.3V` (MCU + LoRa). On the **Smart Helmet** (`ESP32-S3-WROOM-1` + `SX1262` + `3.7V 2500mAh` 1S LiPo + `TP4056`), replaced `AMS1117-3.3V` (which drops out below ~`4.4V`) with **`TPS63020` buck-boost (`1.8–5.5V -> 3.3V @ 2A`)** across the entire `3.0–4.2V` LiPo discharge curve, paired with `MAX30102` + `DS18B20`/`MLX90614` over wired `I²C` or `ESP32-C3`/`nRF52840` BLE vest link.
+7. **Raspberry Pi 5 OS, LoRa TDMA Synchronization & MQTT Broker:** Target Raspberry Pi OS Bookworm (64-bit) running local Mosquitto TLS (`8883`) + `RASPBERRY_PI_GATEWAY/gateway_service.py` / `gateway/rpi5_serial_bridge.py` (`SQLite WAL` outbox). Replaced unsynchronized free-running `millis() % 1000` TDMA slot selection with periodic **`SYNC_BEACON` broadcasting** from the Pi 5 gateway + randomized CSMA fallback when unsynced (`> 30s` without beacon).
 

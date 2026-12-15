@@ -32,21 +32,21 @@ const PREVIEW_TABS = [
     detail:
       "Node 1 (Surface Shaft) and Node 2 (Underground Roof Support) sample methane, smoke, tilt, ultrasonic distance, piezo microseismic, and strain every 2.5s—forwarding cleanly over conflict-free TDMA slots to a SQLite-WAL Raspberry Pi 5 edge gateway.",
     metrics: [
-      { label: "Node 1 TDMA Slot", value: "0–450 ms" },
-      { label: "Node 2 TDMA Slot", value: "500–950 ms" },
+      { label: "Node 1 TDMA Slot", value: "0–450 ms (Beacon)" },
+      { label: "Node 2 TDMA Slot", value: "500–950 ms (Beacon)" },
       { label: "EMA Denoising", value: "α = 0.25" },
     ],
   },
   {
     id: "ai",
-    label: "Hybrid ML & Early Warning",
+    label: "Hybrid ML & Experimental Indicators",
     icon: <Activity className="w-3.5 h-3.5" />,
-    headline: "Balanced Random Forest + Isolation Forest + Page-Hinkley + Fukuzono",
+    headline: "Balanced RF + Isolation Forest + Page-Hinkley + Experimental Fukuzono 1/v",
     detail:
-      "Detects both known hazardous regimes and novel sensor anomalies across 10 telemetry channels while maintaining strict zero-leakage validation across UCI Seismic Bumps, MOX Gas Drift, coal methane, and panel structural datasets.",
+      "Scores incoming telemetry across UCI Seismic Bumps, MOX Gas Drift, coal methane, and panel structural benchmarks without look-ahead leakage; experimental Fukuzono 1/v and precursor indicators remain unvalidated on live collapses.",
     metrics: [
-      { label: "Gas Drift ROC-AUC", value: "1.0000" },
-      { label: "Seismic Cal F1", value: "63.7%" },
+      { label: "MOX Gas ROC-AUC (Offline)", value: "0.9999" },
+      { label: "Seismic Cal-F1 / Methane AUC", value: "60.8% / 0.647" },
       { label: "Pin Fault Guard", value: "0 / 4095 / -1" },
     ],
   },
@@ -236,7 +236,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
             {
               icon: <Activity className="w-5 h-5 text-violet-700 dark:text-[#C4B5FD]" />,
               title: "Hybrid Explainable AI",
-              desc: "Hybrid Random Forest + Isolation Forest + Page-Hinkley drift + Fukuzono forecasting validated on UCI Seismic Bumps, MOX Gas, and mine archives.",
+              desc: "Hybrid Random Forest + Isolation Forest + Page-Hinkley drift + experimental Fukuzono 1/v evaluated leak-free on UCI Seismic Bumps, MOX Gas, and mine archives.",
             },
             {
               icon: <ShieldCheck className="w-5 h-5 text-amber-600 dark:text-amber-300" />,
@@ -246,7 +246,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
             {
               icon: <Database className="w-5 h-5 text-violet-700 dark:text-[#C4B5FD]" />,
               title: "Gmail, Telegram & Exports",
-              desc: "Bidirectional Gmail IMAP/SMTP inbox & command sync, one-click Squirt multi-channel alerts, Open-Meteo barometric weather, and CSV/JSON/PDF exports.",
+              desc: "Gmail alerts & audit-log-only inbox parser, multi-channel webhooks (n8n/Telegram), Open-Meteo barometric weather, and CSV/JSON/PDF exports.",
             },
             {
               icon: <ShieldAlert className="w-5 h-5 text-rose-600 dark:text-rose-300" />,
@@ -284,7 +284,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
               {
                 title: "2. Ground Movement & Subsidence Risk",
                 before: "Slow roof sag, strain creep, and microseismic cracking go unnoticed until support failure becomes visible.",
-                after: "Early warning combining ultrasonic displacement velocity, HX711 strain, SW-520D tilt, piezo FFT, and Fukuzono forecasting.",
+                after: "Monitoring via ultrasonic clearance velocity, HX711 counts, SW-520D tilt, piezo FFT, and experimental Fukuzono 1/v heuristics.",
               },
               {
                 title: "3. Worker Safety (Smart Helmet & Vest / Belt)",

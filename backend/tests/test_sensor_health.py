@@ -87,3 +87,35 @@ def test_stale_and_stuck_sensors_flagged():
     assert res["summary"]["is_stale"] is True
     assert res["sensors"]["mq4_adc"]["status"] == "DEGRADED"
     assert res["sensors"]["mpu6050"]["status"] == "STALE"
+
+
+def test_backfilled_historical_samples_not_falsely_flagged_stale():
+    now = datetime.now(timezone.utc)
+    backfill_ts = now - timedelta(minutes=10)
+    prev_ts = backfill_ts - timedelta(seconds=2.5)
+    res_good = evaluate_sensor_health(
+        node_id="node_1",
+        readings=_valid_node1_readings(),
+        sensor_config=DEFAULT_SENSOR_STATUS["node_1"],
+        timestamp=backfill_ts,
+        stale_seconds=45.0,
+        now=now,
+        is_backfilled=True,
+        reference_timestamp=prev_ts,
+    )
+    assert res_good["summary"]["is_backfilled"] is True
+    assert res_good["summary"]["is_stale"] is False
+    assert res_good["summary"]["counts"].get("GOOD") == 9
+
+    gap_ts = backfill_ts - timedelta(seconds=90)
+    res_gap = evaluate_sensor_health(
+        node_id="node_1",
+        readings=_valid_node1_readings(),
+        sensor_config=DEFAULT_SENSOR_STATUS["node_1"],
+        timestamp=backfill_ts,
+        stale_seconds=45.0,
+        now=now,
+        is_backfilled=True,
+        reference_timestamp=gap_ts,
+    )
+    assert res_gap["summary"]["is_stale"] is True

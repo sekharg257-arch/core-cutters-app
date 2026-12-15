@@ -122,7 +122,7 @@ export function KnowledgeHubPage({
               {
                 phase: "Phase 2",
                 title: "Edge Intelligence & AI/ML",
-                desc: "Hybrid Random Forest + Isolation Forest + Page-Hinkley + Fukuzono 1/v forecasting.",
+                desc: "Hybrid Random Forest + Isolation Forest + Page-Hinkley + experimental Fukuzono 1/v indicators.",
               },
               {
                 phase: "Phase 3",

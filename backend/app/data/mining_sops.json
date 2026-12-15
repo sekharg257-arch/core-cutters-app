@@ -1,50 +1,65 @@
 [
   {
-    "id": "CMR-2017-R176",
-    "source": "Coal Mines Regulations (CMR) 2017 — Reg. 176",
-    "category": "Methane & Flammable Gas",
-    "title": "Withdrawal of Workers & Power Cutoff on Methane Exceedance",
-    "keywords": ["methane", "ch4", "mq4", "mq2", "lel", "gas", "power", "evacuation", "1.25"],
-    "content": "Under CMR 2017 Reg. 176, if inflammable gas (CH4) concentration exceeds 1.25% (25% LEL) in any working place or general body of air, electrical power to the affected district must be cut off immediately, workers must be withdrawn to fresh intake air, and entry is prohibited until ventilation restores levels below statutory limits."
+    "id": "CMR-2017-R153",
+    "source": "Coal Mines Regulations (CMR) 2017 — Reg. 153",
+    "category": "Standard of Ventilation",
+    "title": "Statutory Oxygen Minimum, CO2 Ceiling & Inflammable Gas (CH4) Limits",
+    "keywords": ["methane", "ch4", "mq4", "oxygen", "o2", "co2", "ventilation", "1.25", "0.75", "19"],
+    "verified_against": "CMR 2017 Reg. 153(2)",
+    "content": "Under CMR 2017 Reg. 153(2), mine air in working/travelling places shall contain not less than 19.0% oxygen and not more than 0.5% CO2. Inflammable gas (CH4) shall not exceed 0.75% in the general body of return air of any ventilating district and shall not exceed 1.25% in any working place."
   },
   {
-    "id": "CMR-2017-R153",
-    "source": "Coal Mines Regulations (CMR) 2017 — Reg. 153 & 166",
-    "category": "Air Quality & CO TLV",
-    "title": "Ventilation Standards, Oxygen Minimum & Carbon Monoxide TLV",
-    "keywords": ["co", "carbon monoxide", "mq135", "mq2", "ventilation", "airflow", "tlv", "ppm", "oxygen"],
-    "content": "CMR 2017 Reg. 153 & 166 require at least 19.0% oxygen, CO2 below 0.5%, and Carbon Monoxide (CO) kept below the 50 ppm statutory TLV (immediate warning action above 25 ppm). On sustained MQ-135/MQ-2 elevation, boost auxiliary booster fans and verify brattice/stopping integrity."
+    "id": "CMR-2017-R166",
+    "source": "Coal Mines Regulations (CMR) 2017 — Reg. 166",
+    "category": "Inflammable & Noxious Gas Withdrawal",
+    "title": "Precautions Against Inflammable & Noxious Gases — Withdrawal & Fencing Off",
+    "keywords": ["methane", "ch4", "gas", "withdrawal", "evacuation", "fence", "degree", "return"],
+    "verified_against": "CMR 2017 Reg. 166",
+    "content": "Under CMR 2017 Reg. 166, inflammable gas is deemed detected at >=0.1% (Degree-1), >=0.5% (Degree-2), or >=1.25% (Degree-3 seams). Any person detecting gas must not brush or waft it out, must immediately withdraw and notify a superior official; all persons in the place and return side must be withdrawn, the place fenced off, and re-entry permitted only after competent-person examination certifies it free of gas."
+  },
+  {
+    "id": "CMR-2017-R138",
+    "source": "Coal Mines Regulations (CMR) 2017 — Reg. 138",
+    "category": "Fire, Spontaneous Heating & Toxic CO",
+    "title": "Withdrawal on Smoke, Fire, or Spontaneous Heating (Carbon Monoxide Risk)",
+    "keywords": ["co", "carbon monoxide", "fire", "smoke", "heating", "mq135", "mq2", "ze16b", "self-rescuer"],
+    "verified_against": "CMR 2017 Reg. 138 (statutory withdrawal); ACGIH reference (CO 25 ppm TWA / 100 ppm STEL when calibrated)",
+    "content": "Under CMR 2017 Reg. 138, on any sign of smoke, fire, or spontaneous heating, all non-essential persons must be immediately withdrawn from the mine and approved CO detection apparatus and self-rescuers used. Reference industrial limits (ACGIH CO 25 ppm 8-hr TWA / 100 ppm 15-min STEL; H2S 10 ppm / 15 ppm) apply ONLY to calibrated ppm sensors, never raw ADC counts."
   },
   {
     "id": "CMR-2017-R123",
-    "source": "Coal Mines Regulations (CMR) 2017 — Reg. 123 (SSR)",
-    "category": "Strata & Roof Control",
-    "title": "Systematic Support Rules (SSR), Roof Convergence & Bolting",
-    "keywords": ["roof", "sag", "subsidence", "distance", "ultrasonic", "hx711", "strain", "load", "bolting", "strata"],
-    "content": "Under CMR 2017 Reg. 123 Systematic Support Rules (SSR), roof convergence exceeding 5 mm/day or tell-tale/ultrasonic clearance reduction beyond 10 cm requires immediate installation of supplementary roof bolts or steel props, restriction of face advance, and inspection by the Overman/Assistant Manager."
+    "source": "Coal Mines Regulations (CMR) 2017 — Reg. 123",
+    "category": "Strata Control (SCAMP & Support Plans)",
+    "title": "Strata Control and Monitoring Plan (SCAMP) & Working-Place Support Rules",
+    "keywords": ["roof", "sag", "subsidence", "distance", "ultrasonic", "hx711", "strain", "load", "bolting", "strata", "scamp"],
+    "verified_against": "CMR 2017 Reg. 123",
+    "content": "Under CMR 2017 Reg. 123, every underground mine shall formulate a scientific Strata Control and Monitoring Plan (SCAMP) and working-place Support Plan (specifying support types, intervals/spacing, strata-monitoring checks, replacement of damaged supports, and withdrawal rules) submitted to the Regional Inspector (DGMS) and revised whenever strata conditions change."
   },
   {
-    "id": "DGMS-CIRC-2019-STRATA",
-    "source": "DGMS Technical Circular (Strata Monitoring)",
-    "category": "Predictive Subsidence & Tilt",
-    "title": "Accelerating Strata Deformation, Inverse-Velocity & Microseismic Precursors",
-    "keywords": ["fukuzono", "velocity", "tilt", "sw520d", "piezo", "vibration", "microseismic", "fft", "collapse", "critical"],
-    "content": "DGMS strata monitoring guidelines mandate continuous tracking of roof-bolt load-cell strain, tilt switches, and high-frequency microseismic acoustic emissions. Accelerating convergence (decreasing inverse-velocity 1/v) paired with high-frequency piezo bursts signals progressive roof-beam fracturing requiring immediate area barricading and evacuation."
+    "id": "DGMS-STRATA-PRECURSOR-EXP",
+    "source": "DGMS Strata Monitoring Circulars (Experimental ML Context)",
+    "category": "Experimental Strata Convergence & Microseismic Telemetry",
+    "title": "Load-Cell Strain, Tilt Switches & Experimental 1/v Convergence Tracking",
+    "keywords": ["fukuzono", "velocity", "tilt", "sw520d", "piezo", "vibration", "microseismic", "fft", "critical"],
+    "verified_against": "Prototype operational guidance (Fukuzono 1/v is experimental)",
+    "content": "Continuously track roof-bolt load cells, tilt switches, and microseismic piezo trends alongside physical inspection. Fukuzono inverse-velocity (1/v) time-to-critical projections in CORE CUTTERS are experimental heuristics—not calibrated geotechnical instruments or validated collapse predictors."
   },
   {
     "id": "DGMS-EVAC-SOP-01",
     "source": "DGMS Emergency Response & Mine Rescue SOP",
     "category": "Emergency Evacuation",
-    "title": "Level-3 Critical Alarm Evacuation & Refuge Protocol",
+    "title": "Level-3 Critical Alarm Evacuation & Surface Muster Protocol",
     "keywords": ["critical", "evacuate", "evacuation", "route", "exit", "strobe", "alarm", "emergency", "surface"],
-    "content": "Upon a confirmed CRITICAL multi-domain alarm (gas + structural instability), activate audible/strobe evacuation beacons, route personnel along the lowest-risk intake airway toward the surface portal, isolate non-essential underground power relays, and conduct headcount verification at the surface muster station."
+    "verified_against": "Standard underground mine rescue & muster SOP",
+    "content": "Upon confirmed CRITICAL hazard or wearable SOS/fall emergency, trigger audible/strobe evacuation beacons, route personnel along the lowest-risk intake airway toward the surface portal, isolate affected electrical districts as required, and verify headcount at the surface muster station."
   },
   {
     "id": "SOP-SENSOR-CALIB-02",
     "source": "CORE CUTTERS Field Maintenance SOP",
     "category": "Sensor Calibration & Drift",
-    "title": "Clean-Air Gas Baseline Zeroing, Load-Cell Tare & Piezo Cross-Check",
+    "title": "Clean-Air Gas Zeroing, Span Calibration & Piezo Wiring Check",
     "keywords": ["calibration", "tare", "zero", "drift", "recalibration", "piezo_disconnected", "fault", "dht11"],
-    "content": "Re-zero MQ-4/MQ-135/MQ-2 clean-air ADC baselines and HX711 load-cell tare offsets after sensor replacement or whenever baseline drift exceeds statutory drift bands. Verify piezo wiring if IMU acceleration exceeds 0.15g while piezo_adc remains flat at zero."
+    "verified_against": "Internal prototype calibration SOP",
+    "content": "Perform warm-up clean-air zeroing and span gas calibration before computing TWA/STEL percentages; uncalibrated MQ ADC counts (0-4095) cannot quantify ppm. Inspect piezo leads when IMU deviation >=0.25g coincides with flat zero piezo_adc."
   }
 ]

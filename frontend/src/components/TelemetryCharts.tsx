@@ -153,8 +153,11 @@ export function TelemetryCharts({ history }: { history: TelemetryPacket[] }) {
             Ensemble Anomaly Score Timeline &amp; 15-Minute Forecast (0–100)
           </h3>
           {ttcMin !== null && (
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-rose-50 text-rose-950 border border-rose-600 dark:bg-[#881337]/95 dark:text-white dark:border-[#F43F5E] animate-pulse">
-              Fukuzono Time-to-Critical: {ttcMin.toFixed(1)} min ({forecast?.fukuzono_driver})
+            <span
+              title="Experimental heuristic derived from 1/v slope — not validated on real mine collapse incidents."
+              className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-rose-50 text-rose-950 border border-rose-600 dark:bg-[#881337]/95 dark:text-white dark:border-[#F43F5E] animate-pulse"
+            >
+              Experimental Fukuzono 1/v Est.: {ttcMin.toFixed(1)} min ({forecast?.fukuzono_driver})
             </span>
           )}
         </div>

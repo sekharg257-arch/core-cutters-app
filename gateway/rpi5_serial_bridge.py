@@ -47,6 +47,23 @@ def _enqueue(con: sqlite3.Connection, packet: dict) -> None:
     con.commit()
 
 
+def build_tdma_sync_beacon(
+    beacon_seq: int,
+    superframe_ms: int = 2000,
+    gateway_id: str = "rpi5-gw-01",
+) -> str:
+    """Build newline-delimited SYNC_BEACON frame so battery ESP32 nodes share one TDMA clock."""
+    payload = {
+        "type": "SYNC_BEACON",
+        "gateway_id": gateway_id,
+        "beacon_seq": int(beacon_seq),
+        "epoch_ms": int(time.time() * 1000),
+        "superframe_ms": int(superframe_ms),
+        "slots": {"node_1": [0, 450], "node_2": [500, 950], "wearable": [1000, 1900]},
+    }
+    return json.dumps(payload, separators=(",", ":")) + "\n"
+
+
 def _drain_buffer(con: sqlite3.Connection, client: httpx.Client, ingest_url: str, device_key: str) -> None:
     rows = con.execute("SELECT id, payload_json FROM pending_packets ORDER BY id ASC LIMIT 50").fetchall()
     for row_id, payload_json in rows:
@@ -143,10 +160,21 @@ def main() -> None:
     ingest_url = f"{args.url.rstrip('/')}/api/v1/telemetry/ingest"
     con = _init_buffer_db(args.buffer_db)
     seq = int(time.time())
+    beacon_seq = 0
+    last_beacon_at = 0.0
+    beacon_interval_s = float(os.getenv("TDMA_BEACON_INTERVAL_SECONDS", "10.0"))
     LOG.info("Listening on %s @ %s -> %s (offline buffer: %s)", args.port, args.baud, ingest_url, args.buffer_db)
 
     with serial.Serial(args.port, args.baud, timeout=1) as ser, httpx.Client(timeout=5.0) as client:
         while True:
+            now_mono = time.monotonic()
+            if (now_mono - last_beacon_at) >= beacon_interval_s:
+                beacon_seq += 1
+                try:
+                    ser.write(build_tdma_sync_beacon(beacon_seq).encode("utf-8"))
+                except Exception as exc:
+                    LOG.debug("Sync beacon write skipped: %s", exc)
+                last_beacon_at = now_mono
             _drain_buffer(con, client, ingest_url, args.device_key)
             raw = ser.readline().decode("utf-8", errors="ignore").strip()
             if not raw or not raw.startswith("{"):

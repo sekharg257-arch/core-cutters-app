@@ -1,8 +1,8 @@
 # CORE CUTTERS — Mine Subsidence & Anomaly Monitoring Platform
 
-> **Safety & Simulation Notice**
-> - By default, CORE CUTTERS boots in **Simulated Data Mode** (`SIM_ENABLED_ON_START=true`), clearly labeled **`SIMULATED DATA MODE — FOR DEMONSTRATION ONLY (NOT FOR REAL SAFETY DECISIONS)`**.
-> - The ML engine performs **multi-sensor anomaly detection and early-warning risk classification** (`SAFE`, `WARNING`, `CRITICAL`, `INSUFFICIENT_DATA`). It does **not** claim to predict exact mine-collapse timing.
+> **Safety & Production Mode Notice**
+> - CORE CUTTERS runs in strict **real-hardware mode by default (`SIM_ENABLED_ON_START=false`)** — no fake packets or mock inbox entries are emitted unless simulation/stress-test is explicitly enabled.
+> - The ML engine performs **statistical + hybrid anomaly detection and experimental early-warning indicators** (`SAFE`, `WARNING`, `CRITICAL`, `INSUFFICIENT_DATA`). It does **not** predict exact mine-collapse timing and is not a certified life-safety instrument.
 > - Live hardware telemetry (`is_simulated=false`) and simulated telemetry (`is_simulated=true`) are stored and scored **strictly separately**.
 
 ---
@@ -122,8 +122,8 @@ Open **http://127.0.0.1:8000**. Compose binds to localhost and stores SQLite in 
 
 ---
 
-## Cloud Sharing & Render Blueprint (`render.yaml`)
-The included `render.yaml` provisions a Docker Web Service (multi-stage `Dockerfile` running `gunicorn -k uvicorn.workers.UvicornWorker` on `$PORT`) paired with a Managed PostgreSQL database (`core-cutters-db`), health-checked via `GET /health`. **No cloud service has been deployed or purchased automatically.**
+## Standardized Cloud Deployment: Render Blueprint + Managed PostgreSQL (`render.yaml`)
+CORE CUTTERS standardizes cloud hosting on **Render (`render.yaml`) + Managed PostgreSQL (`core-cutters-db`)** using the multi-stage Docker build (`gunicorn -k uvicorn.workers.UvicornWorker` on `$PORT`, health probe `GET /health`). Persistent container workers on Render sustain continuous `/ws/telemetry` WebSocket connections and durable storage, whereas serverless functions (such as `vercel.json`) cannot sustain persistent WebSockets and fall back to ephemeral `/tmp/core_cutters.db` SQLite (use Vercel strictly for optional static preview, never real mine telemetry persistence). **No cloud service has been deployed or purchased automatically.**
 
 To deploy:
 1. Push the project to a private GitHub repository (`.github/workflows/ci.yml` runs backend `pytest` + frontend `npm ci && npm run build`).
@@ -169,7 +169,7 @@ These accounts are created only outside production mode. Production startup disa
 | `BOOTSTRAP_ADMIN_USERNAME` | *(empty)* | Required at first production startup only if no active admin exists |
 | `BOOTSTRAP_ADMIN_PASSWORD` | *(empty)* | Initial production admin password; at least 12 characters and no more than 72 UTF-8 bytes |
 | `CORS_ORIGINS` | `http://localhost:5173,...` | Allowed frontend origins |
-| `SIM_ENABLED_ON_START` | `true` | Set `false` when running on real mine hardware only |
+| `SIM_ENABLED_ON_START` | `false` | Must remain `false` in production real-hardware deployments |
 | `SIM_INTERVAL_SECONDS` | `2.5` | Simulation tick interval |
 
 ---

@@ -632,8 +632,19 @@ export function OverviewPage({
                     <div className="p-2.5 rounded-lg royal-surface-elevated">
                       <div className="text-[#334155] dark:text-[#CBD5E1] text-[11px]">15m STEL / 8h TWA</div>
                       <div className="font-mono font-bold text-xs tabular-nums mt-0.5 text-amber-800 dark:text-[#FEF08A]">
-                        {(wp.explainability.exposure_and_fatigue?.stel_15m_pct ?? hri?.stel_15m_pct ?? 0).toFixed(1)}% /{" "}
-                        {(wp.explainability.exposure_and_fatigue?.twa_8h_pct ?? hri?.twa_8h_pct ?? 0).toFixed(1)}%
+                        {wp.explainability.exposure_and_fatigue?.stel_15m_pct !== null &&
+                        wp.explainability.exposure_and_fatigue?.stel_15m_pct !== undefined
+                          ? `${wp.explainability.exposure_and_fatigue.stel_15m_pct.toFixed(1)}%`
+                          : hri?.stel_15m_pct !== undefined && hri?.stel_15m_pct !== null
+                            ? `${hri.stel_15m_pct.toFixed(1)}%`
+                            : "-- (Cal. ppm req.)"}{" "}
+                        /{" "}
+                        {wp.explainability.exposure_and_fatigue?.twa_8h_pct !== null &&
+                        wp.explainability.exposure_and_fatigue?.twa_8h_pct !== undefined
+                          ? `${wp.explainability.exposure_and_fatigue.twa_8h_pct.toFixed(1)}%`
+                          : hri?.twa_8h_pct !== undefined && hri?.twa_8h_pct !== null
+                            ? `${hri.twa_8h_pct.toFixed(1)}%`
+                            : "--"}
                       </div>
                     </div>
                     <div className="p-2.5 rounded-lg royal-surface-elevated">

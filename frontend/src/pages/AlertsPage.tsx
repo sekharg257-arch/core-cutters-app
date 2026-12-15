@@ -217,7 +217,7 @@ export function AlertsPage({
                     <p className="text-xs text-[#334155] dark:text-[#CBD5E1] mt-1 font-mono">
                       {new Date(alert.timestamp).toLocaleString()} • {alert.node_id}
                       {alert.explainability.precursor_dynamics?.precursor_active
-                        ? ` • Precursor Lead (${alert.explainability.precursor_dynamics.accelerating_channels.join(", ")})`
+                        ? ` • Experimental Precursor Lead (${alert.explainability.precursor_dynamics.accelerating_channels.join(", ")})`
                         : ""}
                       {alert.explainability.hri_worker_assessment?.available
                         ? ` • HRI: ${alert.explainability.hri_worker_assessment.recommended_hri_action}`

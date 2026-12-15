@@ -498,6 +498,17 @@ def process_telemetry_packet(
     )
     hist_rows_chrono = list(reversed(hist_rows))
     recent_readings = [json.loads(r.readings_json) for r in hist_rows_chrono]
+    stale_limit_sec = float(thresholds.get("stale_seconds", 45.0))
+    now_ref = now_override or datetime.now(timezone.utc)
+    ts_aware = ts.replace(tzinfo=timezone.utc) if ts.tzinfo is None else ts.astimezone(timezone.utc)
+    prev_ts = hist_rows_chrono[-1].timestamp if hist_rows_chrono else None
+    if prev_ts is not None and prev_ts.tzinfo is None:
+        prev_ts = prev_ts.replace(tzinfo=timezone.utc)
+    wall_delay_sec = (now_ref - ts_aware).total_seconds()
+    is_backfilled = bool(
+        (gateway_id is not None and wall_delay_sec > stale_limit_sec)
+        or (prev_ts is not None and prev_ts > ts_aware)
+    )
 
     health = evaluate_sensor_health(
         node_id=node_id,
@@ -505,9 +516,11 @@ def process_telemetry_packet(
         sensor_config=sensor_cfg,
         timestamp=ts,
         recent_readings=recent_readings,
-        stale_seconds=float(thresholds.get("stale_seconds", 45.0)),
+        stale_seconds=stale_limit_sec,
         stuck_window=int(thresholds.get("stuck_window", 6.0)),
         now=now_override,
+        is_backfilled=is_backfilled,
+        reference_timestamp=prev_ts,
     )
     if sensor_health_override:
         for sensor_name, sensor_health in sensor_health_override.items():

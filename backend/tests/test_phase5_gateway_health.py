@@ -166,3 +166,30 @@ def test_gitignore_ci_and_render_health_config():
     assert svc["healthCheckPath"] == "/health"
     env_keys = {e["key"] for e in svc["envVars"]}
     assert "ADMIN_INITIAL_PASSWORD" in env_keys
+
+
+def test_hardware_strapping_pins_regulator_beacon_and_cmr2017_audit():
+    ino1 = (APP_ROOT / "firmware" / "node1_esp32" / "node1_esp32.ino").read_text(encoding="utf-8")
+    pin1 = (APP_ROOT / "ESP32_NODE1_FIRMWARE" / "include" / "pin_map.h").read_text(encoding="utf-8")
+    assert "PIN_TRIG        = 27" in ino1
+    assert "PIN_ECHO        = 13" in ino1
+    assert "#define PIN_ULTRASONIC_TRIG 27" in pin1
+    assert "#define PIN_ULTRASONIC_ECHO 13" in pin1
+    assert "millis() % 1000" not in ino1
+
+    pcb = (APP_ROOT / "EASYEDA_PCB_AND_FIELD_GUIDE.md").read_text(encoding="utf-8")
+    assert "TPS63020" in pcb
+    assert "+ `AMS1117-3.3V`" not in pcb
+
+    bridge = _load_module("rpi5_serial_bridge_beacon", APP_ROOT / "gateway" / "rpi5_serial_bridge.py")
+    beacon = json.loads(bridge.build_tdma_sync_beacon(7))
+    assert beacon["type"] == "SYNC_BEACON"
+    assert beacon["slots"]["node_1"] == [0, 450]
+    assert beacon["slots"]["node_2"] == [500, 950]
+
+    sops = json.loads((APP_ROOT / "backend" / "app" / "data" / "mining_sops.json").read_text(encoding="utf-8"))
+    ids = {s["id"]: s for s in sops}
+    assert "CMR-2017-R153" in ids
+    assert "CMR-2017-R166" in ids
+    assert "CMR-2017-R138" in ids
+    assert "19.0%" in ids["CMR-2017-R153"]["content"]

@@ -1,12 +1,13 @@
 /*
- * CORE CUTTERS — Node 1 Firmware (ESP32 Surface / Structural & Gas Monitoring Node)
+ * CORE CUTTERS — Node 1 Firmware (ESP32 Structural & Multi-Gas Monitoring Node)
  * Sends JSON telemetry to the Raspberry Pi 5 / FastAPI Gateway over Wi-Fi HTTP,
- * LoRa RA-02 (433 MHz, 3.3V) TDMA slot [0..450ms], or Serial Bridge.
+ * LoRa RA-02 / SX1262 (433 MHz, 3.3V) Beacon-Synced TDMA slot [0..450ms], or Serial Bridge.
  *
  * Electrical Safety & Signal Integrity Notes:
- * - Supply rails: 100 uF electrolytic + 0.1 uF ceramic decoupling capacitors across 3.3V/GND & 5V/GND.
- * - Ultrasonic HC-SR04 ECHO (5V) -> 1 kOhm / 2 kOhm resistive voltage divider -> 3.3V ESP32 GPIO 18.
- * - Ultrasonic TRIG moved off GPIO 5 -> GPIO 12 so LoRa RA-02 SPI NSS remains conflict-free on GPIO 5.
+ * - Supply rails: 12V 5200mAh -> 5V (heaters/SR04) + 3.3V (MCU/LoRa), 100 uF + 0.1 uF decoupling caps.
+ * - Ultrasonic HC-SR04/JSN-SR04T ECHO (5V) -> 1 kOhm / 2 kOhm divider -> non-strapping GPIO 13.
+ * - Ultrasonic TRIG moved off strapping pin GPIO 12 -> non-strapping GPIO 27 (SW-520D moved to GPIO 25).
+ * - LoRa TDMA anti-collision aligns to Raspberry Pi 5 Gateway SYNC_BEACON superframe (not free millis()).
  * - Exponential Moving Average (EMA, alpha = 0.25) denoises single-frame ADC spikes before transmit.
  */
 
@@ -22,24 +23,37 @@ const char* WIFI_PASS     = "YOUR_WIFI_PASSWORD";
 const char* INGEST_URL    = "http://192.168.1.100:8000/api/v1/telemetry/ingest";
 const char* DEVICE_KEY    = "REPLACE_WITH_UNIQUE_DEVICE_API_KEY";
 
-// ---- Conflict-Free GPIO Pin Map (LoRa RA-02 NSS on GPIO 5) ----
-const int PIN_LORA_NSS    = 5;   // LoRa RA-02 (433 MHz, 3.3V) SPI NSS
-const int PIN_MQ4         = 34;  // ADC1
-const int PIN_MQ135       = 35;  // ADC1
-const int PIN_MQ2         = 32;  // ADC1
-const int PIN_PIEZO       = 33;  // ADC1
-const int PIN_SW520D      = 27;  // Tilt switch (INPUT_PULLUP)
-const int PIN_TRIG        = 12;  // Ultrasonic TRIG (moved off GPIO 5 to prevent LoRa NSS conflict)
-const int PIN_ECHO        = 18;  // Ultrasonic ECHO via 1 kOhm / 2 kOhm (5V -> 3.3V) voltage divider
+// ---- Conflict-Free Non-Strapping GPIO Pin Map (LoRa NSS on GPIO 5) ----
+const int PIN_LORA_NSS    = 5;   // LoRa RA-02 / SX1262 (433 MHz, 3.3V) SPI NSS
+const int PIN_MQ4         = 34;  // ADC1 (MQ-4 / TGS2610-E00)
+const int PIN_MQ135       = 35;  // ADC1 (MQ-135)
+const int PIN_MQ2         = 32;  // ADC1 (MQ-2 / ZE16B-CO)
+const int PIN_PIEZO       = 33;  // ADC1 (Piezo + 1MOhm bleed + 3.3V Zener clamp)
+const int PIN_SW520D      = 25;  // Tilt switch (non-strapping GPIO 25, INPUT_PULLUP)
+const int PIN_TRIG        = 27;  // Ultrasonic TRIG (safe non-strapping GPIO 27, off GPIO 12 strapping pin)
+const int PIN_ECHO        = 13;  // Ultrasonic ECHO via 1 kOhm / 2 kOhm (5V -> 3.3V) voltage divider
 const int PIN_LED         = 2;   // Status LED
-const int PIN_BUZZER      = 15;  // Local warning buzzer
+const int PIN_BUZZER      = 26;  // Local warning buzzer (NPN low-side driver)
 
 const float EMA_ALPHA = 0.25f;
 bool emaInitialized = false;
 float emaMq4 = 0.0f, emaMq135 = 0.0f, emaMq2 = 0.0f, emaPiezo = 0.0f;
 
 unsigned long lastSendMs = 0;
+unsigned long lastBeaconAnchorMs = 0;
+bool beaconSynced = false;
+const unsigned long SUPERFRAME_MS = 2000;
+const unsigned long BEACON_TIMEOUT_MS = 30000;
 const unsigned long SAMPLE_INTERVAL_MS = 2500;
+
+void pollGatewaySyncBeacon() {
+  if (!Serial.available()) return;
+  String line = Serial.readStringUntil('\n');
+  if (line.indexOf("SYNC_BEACON") >= 0) {
+    lastBeaconAnchorMs = millis();
+    beaconSynced = true;
+  }
+}
 
 float readUltrasonicCm() {
   digitalWrite(PIN_TRIG, LOW);
@@ -72,10 +86,20 @@ void setup() {
 }
 
 void loop() {
+  pollGatewaySyncBeacon();
   unsigned long nowMs = millis();
-  unsigned long tdmaSlot = nowMs % 1000UL;
-  // LoRa RA-02 TDMA Node 1 anti-collision window: [0..450ms]
-  if (tdmaSlot >= 450UL || (nowMs - lastSendMs < SAMPLE_INTERVAL_MS)) return;
+  if (beaconSynced && (nowMs - lastBeaconAnchorMs > BEACON_TIMEOUT_MS)) {
+    beaconSynced = false;
+  }
+  if (nowMs - lastSendMs < SAMPLE_INTERVAL_MS) return;
+  if (beaconSynced) {
+    unsigned long tdmaSlot = (nowMs - lastBeaconAnchorMs) % SUPERFRAME_MS;
+    // Beacon-aligned LoRa TDMA Node 1 slot: [0..450ms] relative to Gateway SYNC_BEACON
+    if (tdmaSlot >= 450UL) return;
+  } else {
+    // Unsynced fallback: randomized contention backoff instead of colliding free-running clocks
+    delay(random(40, 180));
+  }
   lastSendMs = nowMs;
 
   int rawMq4   = analogRead(PIN_MQ4);

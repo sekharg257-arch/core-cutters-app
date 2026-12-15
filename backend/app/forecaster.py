@@ -195,6 +195,8 @@ def generate_node_forecast(records: list[dict[str, Any]]) -> dict[str, Any]:
         "available": True,
         "generated_at": last_ts.isoformat(),
         "horizon_minutes": 15,
+        "experimental": True,
+        "methodology_status": "Experimental inverse-velocity (Fukuzono 1/v) estimate — not validated on real mine collapse incidents.",
         "conformal_alpha": 0.05,
         "conformal_radius": round(conformal_radius, 2),
         "points": points,

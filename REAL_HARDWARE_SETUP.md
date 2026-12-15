@@ -4,14 +4,14 @@
 CORE CUTTERS runs strictly in **real-hardware ingestion mode** (`SIM_ENABLED_ON_START=false`).  
 No synthetic packets or mock inbox entries are injected on startup; nodes remain `OFFLINE — WAITING FOR HARDWARE TELEMETRY` until authentic ESP32 Tunnel Nodes (`Node 1..N`), Smart Helmet (`ESP32-S3-WROOM-1` + `SX1262`), Smart Vest (`ESP32-C3`/`nRF52840` BLE or 4-wire I2C), or Raspberry Pi 5 gateway packets arrive via `POST /api/v1/telemetry/ingest` authenticated with `X-Device-Key`.
 
-Supported calibrated tunnel sensors & power monitoring include: `MQ-4` / `TGS2610-E00` (`ch4_ppm`), `MQ-7` / `ZE16B-CO` (`co_ppm`), `MQ-136` (`h2s_ppm`), electrochemical O₂ (`o2_pct`), `MQ-135`/`MQ-2` (`air_quality_raw`), `JSN-SR04T`/`VL53L0X` (`displacement_mm`), `HX711` load cell (`strain_hx711`), piezo vibration (`piezo_vibration`), `MPU6050`/`SW-520D` (`tilt_deg`), `BME280`/`BME680`/`DHT11`/`DHT22` (`temperature_c`, `humidity_pct`, `pressure_hpa`), local `led_status`/`buzzer_active`, LoRa `lora_rssi`/`lora_snr`, **`12V 5200mAh` + `12V→5V/3.3V` tunnel node power** (`battery_pct`), and **`3.7V 2500mAh` LiPo + `TP4056` + `AMS1117-3.3V` Smart Helmet power** paired with `DS18B20`/`MLX90614` + `MAX30102` + `ESP32-C3`/`nRF52840` BLE / 4-wire I2C vest link.
+Supported calibrated tunnel sensors & power monitoring include: `MQ-4` / `TGS2610-E00` (`ch4_ppm`), `MQ-7` / `ZE16B-CO` (`co_ppm`), `MQ-136` (`h2s_ppm`), electrochemical O₂ (`o2_pct`), `MQ-135`/`MQ-2` (`air_quality_raw`), `JSN-SR04T`/`VL53L0X` (`displacement_mm`), `HX711` load cell (`strain_hx711`), piezo vibration (`piezo_vibration`), `MPU6050`/`SW-520D` (`tilt_deg`), `BME280`/`BME680`/`DHT11`/`DHT22` (`temperature_c`, `humidity_pct`, `pressure_hpa`), local `led_status`/`buzzer_active`, LoRa `lora_rssi`/`lora_snr`, **`12V 5200mAh` + `12V→5V/3.3V` tunnel node power** (`battery_pct`), and **`3.7V 2500mAh` LiPo + `TP4056` + `TPS63020` Buck-Boost `3.3V` Smart Helmet power** (rated across full `3.0–4.2V` LiPo discharge; replaces `AMS1117-3.3V`) paired with `DS18B20`/`MLX90614` + `MAX30102` + `ESP32-C3`/`nRF52840` BLE / 4-wire I2C vest link.
 
 ---
 
 ## 1. Flash ESP32 Node 1 & Node 2 Firmware
 
 ### Node 1 — Surface / Tunnel Face Structural & Gas (`firmware/node1_esp32/node1_esp32.ino`)
-- **Channels**: `mq4_adc` (GPIO 34), `mq135_adc` (GPIO 35), `mq2_adc` (GPIO 32), `piezo_adc` (GPIO 33), `sw520d_tilt` (GPIO 27), Ultrasonic HC-SR04 (`TRIG` GPIO 12, `ECHO` GPIO 18 via 1 kΩ / 2 kΩ 5V→3.3V divider), LoRa RA-02 (`NSS` GPIO 5, TDMA slot `[0..450ms]`), Status LED (GPIO 2), Buzzer (GPIO 15).
+- **Channels**: `mq4_adc` (`GPIO 34`), `mq135_adc` (`GPIO 35`), `mq2_adc` (`GPIO 32`), `piezo_adc` (`GPIO 33` + `1MΩ`/`3.3V` Zener), `sw520d_tilt` (`GPIO 25`), Ultrasonic HC-SR04/JSN-SR04T (`TRIG` `GPIO 27`, `ECHO` `GPIO 13` via `1 kΩ / 2 kΩ` `5V→3.3V` divider — avoids strapping `GPIO 12` and SPI `GPIO 18/19`), LoRa RA-02 / SX1262 (`NSS` `GPIO 5`, gateway-beacon-synced TDMA slot `[0..450ms]`), Status LED (`GPIO 2`), Buzzer (`GPIO 26`).
 - **PlatformIO alternative**: `ESP32_NODE1_FIRMWARE/` (`pio run -t upload`).
 
 ### Node 2 — Underground Drift Gas (`firmware/node2_esp32/node2_esp32.ino`)
@@ -119,7 +119,8 @@ TELEGRAM_CHAT_ID=-1001234567890
 
 ## 4. Production Deployment (Render Single-URL Docker / Docker Compose)
 
-### Option A — Single-URL Cloud Deployment on Render (`render.yaml`)
+### Option A — Standardized Cloud Deployment on Render + Managed PostgreSQL (`render.yaml`)
+*(Recommended for real production deployments: Render runs persistent container workers required for continuous `/ws/telemetry` WebSocket streams and Managed PostgreSQL `core-cutters-db`. Vercel serverless functions cannot sustain persistent WebSockets and fall back to ephemeral `/tmp/core_cutters.db` SQLite, so `vercel.json` is suitable only for non-persistent previews.)*
 1. Push your repository to GitHub (`sekharg257-arch/core-cutters-app`).
 2. In the **Render Dashboard**, choose **New → Blueprint**, select `sekharg257-arch/core-cutters-app`, and let Render read `render.yaml`:
    - Provisions a Docker `web` service (`runtime: docker`, `healthCheckPath: /health`) plus managed PostgreSQL (`core-cutters-db`).

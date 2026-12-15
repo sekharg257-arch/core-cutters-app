@@ -329,7 +329,7 @@ export function NodeCard({
           )}
           {packet?.explainability.precursor_dynamics?.precursor_active && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-violet-50 text-violet-950 border border-violet-600 dark:bg-[#4C1D95]/85 dark:text-[#C4B5FD] dark:border-violet-400">
-              5m/15m PRECURSOR ({packet.explainability.precursor_dynamics.overall_urgency.toFixed(2)})
+              EXP 5m/15m PRECURSOR ({packet.explainability.precursor_dynamics.overall_urgency.toFixed(2)})
             </span>
           )}
           {packet && !dataIsStale && <RiskBadge level={packet.risk_level} />}
@@ -493,7 +493,7 @@ export function NodeCard({
           </div>
           {packet.explainability.precursor_dynamics?.precursor_active && (
             <div className="mt-2 px-3 py-1.5 rounded-lg bg-violet-50 text-violet-950 border border-violet-500 dark:bg-[#4C1D95]/75 dark:text-[#C4B5FD] dark:border-violet-400 text-[11px] font-mono">
-              <strong>Early Precursor:</strong> {packet.explainability.precursor_dynamics.summary}
+              <strong>Experimental Precursor:</strong> {packet.explainability.precursor_dynamics.summary}
             </div>
           )}
         </>

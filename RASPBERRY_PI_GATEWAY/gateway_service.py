@@ -17,6 +17,22 @@ from typing import Callable
 LOG = logging.getLogger("core_cutters.gateway")
 
 
+def build_tdma_sync_beacon(
+    gateway_id: str,
+    beacon_seq: int,
+    superframe_ms: int = 2000,
+) -> dict:
+    """Construct a periodic LoRa/MQTT TDMA synchronization beacon payload."""
+    return {
+        "type": "SYNC_BEACON",
+        "gateway_id": gateway_id,
+        "beacon_seq": int(beacon_seq),
+        "epoch_ms": int(time.time() * 1000),
+        "superframe_ms": int(superframe_ms),
+        "slots": {"node_1": [0, 450], "node_2": [500, 950], "wearable": [1000, 1900]},
+    }
+
+
 @dataclass(frozen=True)
 class GatewayConfig:
     organisation_id: str
@@ -368,6 +384,7 @@ def run() -> None:
     client.loop_start()
 
     last_heartbeat = 0.0
+    beacon_seq = 0
     try:
         while True:
             try:
@@ -379,6 +396,16 @@ def run() -> None:
                 now = time.monotonic()
                 if now - last_heartbeat >= config.heartbeat_interval_seconds:
                     heartbeat()
+                    beacon_seq += 1
+                    beacon_topic = (
+                        f"core-cutters/{config.organisation_id}/{config.site_id}/"
+                        f"{config.gateway_id}/beacon"
+                    )
+                    client.publish(
+                        beacon_topic,
+                        json.dumps(build_tdma_sync_beacon(config.gateway_id, beacon_seq)),
+                        qos=0,
+                    )
                     last_heartbeat = now
             except Exception:
                 LOG.exception("Gateway sync/heartbeat operation failed; buffered records are retained.")

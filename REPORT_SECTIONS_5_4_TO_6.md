@@ -43,8 +43,8 @@ All offline public and archival evaluations enforce strict anti-leakage boundari
 
 ### 5.5.2 Hardware, Gateway & Software Verification Metrics
 
-- **RF Anti-Collision (TDMA):** Dual LoRa RA-02 (`433 MHz`, `3.3 V`, SPI NSS on `GPIO 5`) nodes operate in disjoint `millis() % 1000` transmit windows (`[0..450 ms]` Node 1, `[500..950 ms]` Node 2), preventing co-channel packet collisions.
-- **Electrical Safety & GPIO Alignment:** Ultrasonic `TRIG` moved from `GPIO 5` to `GPIO 12`, `HC-SR04 ECHO` (`5 V`) stepped to `3.3 V` via a `1 kOhm / 2 kOhm` divider, and `100 uF + 0.1 uF` supply decoupling capacitors added across rails. Missing Node 2 DHT11 channels transmit explicit JSON `null` (`SENSOR_OFFLINE`) rather than `0`.
+- **RF Anti-Collision (Gateway-Synced TDMA):** Dual LoRa RA-02 / SX1262 (`433 MHz`, `3.3 V`, SPI NSS on `GPIO 5`) nodes align transmit windows (`[0..450 ms]` Node 1, `[500..950 ms]` Node 2) to the Raspberry Pi 5 Gateway `SYNC_BEACON` superframe (falling back to randomized CSMA jitter if unsynced for `> 30 s`), replacing unsynchronized free-running `millis()`.
+- **Electrical Safety & GPIO Alignment:** Ultrasonic `TRIG` moved off strapping pin `GPIO 12` to non-strapping **`GPIO 27`**, `ECHO` moved to **`GPIO 13`** behind a `1 kOhm / 2 kOhm` `5V -> 3.3V` divider, `SW-520D` reassigned to **`GPIO 25`**, Smart Helmet LiPo regulation upgraded to **`TPS63020` buck-boost** (`3.0–4.2V`), and `100 uF + 0.1 uF` supply decoupling capacitors added across rails. Missing Node 2 DHT11 channels transmit explicit JSON `null` (`SENSOR_OFFLINE` / `NOT_INSTALLED`) rather than `0`.
 - **Edge Store-and-Forward Durability:** Both the FastAPI backend (`database.py`) and Raspberry Pi 5 gateway (`gateway_service.py`) configure SQLite `PRAGMA journal_mode=WAL`, monotonically deduplicating buffered packets on reconnect and dispatching optional Telegram Bot / webhook notifications.
 - **Automated Regression Verification:** `68 passed` across unit, integration, RBAC security, SHA-256 audit hash-chain verification, multi-dataset ML validation, and gateway outbox tests; frontend production bundle compiles with zero TypeScript or Vite errors.
 

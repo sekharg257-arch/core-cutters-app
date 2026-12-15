@@ -163,13 +163,25 @@ def evaluate_sensor_health(
     stale_seconds: float = 45.0,
     stuck_window: int = 6,
     now: datetime | None = None,
+    is_backfilled: bool = False,
+    reference_timestamp: datetime | None = None,
 ) -> dict[str, Any]:
     """Validate readings and assign per-sensor health states without fabricating missing data."""
     recent_readings = recent_readings or []
     now_utc = now or datetime.now(timezone.utc)
     ts_utc = timestamp if timestamp.tzinfo else timestamp.replace(tzinfo=timezone.utc)
-    age_sec = (now_utc - ts_utc).total_seconds()
-    is_stale = age_sec > stale_seconds
+    wall_age_sec = (now_utc - ts_utc).total_seconds()
+    if is_backfilled:
+        if reference_timestamp is not None:
+            ref_utc = reference_timestamp if reference_timestamp.tzinfo else reference_timestamp.replace(tzinfo=timezone.utc)
+            age_sec = max(0.0, abs((ts_utc - ref_utc).total_seconds()))
+            is_stale = age_sec > stale_seconds
+        else:
+            age_sec = 0.0
+            is_stale = False
+    else:
+        age_sec = wall_age_sec
+        is_stale = age_sec > stale_seconds
 
     sensors_health: dict[str, dict[str, Any]] = {}
     is_structural = (
@@ -304,6 +316,7 @@ def evaluate_sensor_health(
             "total": len(sensors_health),
             "counts": counts,
             "is_stale": is_stale,
+            "is_backfilled": is_backfilled,
             "age_seconds": round(max(0.0, age_sec), 2),
         },
     }

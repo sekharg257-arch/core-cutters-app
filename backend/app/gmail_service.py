@@ -284,6 +284,11 @@ async def sync_gmail_safety_commands(
     return {
         "configured": inbox["configured"],
         "mode": inbox["mode"],
+        "execution_mode": "audit_log_only",
+        "security_note": (
+            "Read-only audit log: email From headers can be spoofed; "
+            "no alerts, relays, or device controls are executed from email messages."
+        ),
         "scanned": len(inbox["messages"]),
         "commands_logged": len(matched),
         "commands": matched,

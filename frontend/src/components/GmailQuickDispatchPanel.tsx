@@ -83,7 +83,7 @@ export function GmailQuickDispatchPanel() {
     try {
       const res = await api.syncGmailCommands();
       setFeedback(
-        `Scanned ${res.scanned} messages (${res.mode}); logged ${res.commands_logged} ACK/STATUS/HAZARD commands to Audit Ledger.`
+        `Scanned ${res.scanned} messages (${res.mode}); logged ${res.commands_logged} ACK/STATUS/HAZARD entries to Audit Ledger (audit-log only — no hardware/alert actions executed from email).`
       );
       await refreshAll();
     } catch (e) {
@@ -202,7 +202,7 @@ export function GmailQuickDispatchPanel() {
                 className="royal-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FBBF24] hover:bg-[#F59E0B] text-[#090D16] font-bold"
               >
                 <Zap className="w-3.5 h-3.5" />
-                Sync Commands
+                Log Email Keywords (Audit Only)
               </button>
             )}
           </div>

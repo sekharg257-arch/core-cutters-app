@@ -179,7 +179,8 @@ async def _call_gemini_api(
         "Analyze the structured telemetry JSON and return ONLY valid JSON with keys: "
         "root_cause (string), sensor_fault_likelihood (string), "
         "recommended_actions (array of 2-5 concise actionable operator strings), "
-        "severity_assessment (string). Do not fabricate readings; distinguish simulated vs live data."
+        "severity_assessment (string). Do not fabricate readings; distinguish simulated vs live data; "
+        "quote ONLY statutory CMR 2017 limits explicitly present in cited_mining_sops and label experimental predictions clearly."
     )
     body = {
         "systemInstruction": {"parts": [{"text": system_instruction}]},
@@ -327,7 +328,8 @@ async def generate_copilot_chat(
                             "text": (
                                 "You are the CORE CUTTERS Underground Mine Safety Copilot. "
                                 "Answer the operator's question concisely using the live telemetry and "
-                                "the cited CMR 2017 / DGMS SOPs. Cite SOP IDs where relevant."
+                                "the cited CMR 2017 / DGMS SOPs. Cite SOP IDs where relevant, never "
+                                "invent statutory CMR/DGMS limits not present in cited_sops, and never treat raw ADC counts as calibrated ppm."
                             )
                         }
                     ]
