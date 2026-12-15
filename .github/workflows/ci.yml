@@ -23,8 +23,10 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
 
-      - name: Install backend dependencies
-        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      - name: Install backend and gateway test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r ../RASPBERRY_PI_GATEWAY/requirements.txt
 
       - name: Run backend pytest suite
         run: python -m pytest ./tests -v
