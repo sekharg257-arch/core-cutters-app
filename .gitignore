@@ -18,6 +18,9 @@ dist/
 Thumbs.db
 
 backend/app/data/data sets kee/
+backend/app/artifacts/core_cutters_clean/*.joblib
+backend/app/artifacts/core_cutters_clean/*.pt
+backend/validation_report.json
 *.db
 *.db-wal
 *.db-shm
