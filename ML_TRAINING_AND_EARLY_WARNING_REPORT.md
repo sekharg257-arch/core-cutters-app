@@ -126,3 +126,13 @@ Full held-out test comparison across `Random Forest`, `Extra Trees`, `Gradient B
   .\.venv\Scripts\python.exe .\scripts\train_real_datasets.py --csv path\to\field_export.csv
   .\.venv\Scripts\python.exe .\scripts\train_rf_model.py --csv path\to\field_export.csv
   ```
+- **Fresh Clone / CI Artifact Setup & Graceful Fallbacks**:
+  - Heavy experimental checkpoints under `backend/app/artifacts/core_cutters_clean/*.joblib` and `*.pt` are gitignored so Git/CI stay lightweight while JSON metadata (`clean_models_manifest.json`, `gpu_metrics.json`, `structural_convergence_noleak_metrics.json`) remains versioned.
+  - `ml_engine.py` provides `get_clean_models_status()` and `load_optional_clean_artifact()` so absent optional `.joblib`/`.pt` files (or a missing runtime `rf_mine_model.joblib`) never raise unhandled `FileNotFoundError`—online unsupervised `IsolationForest` + `PCA` + `Z-score` scoring continues seamlessly.
+  - Repeatable local regeneration from `backend/`:
+    ```powershell
+    .\.venv\Scripts\python.exe .\scripts\train_rf_model.py
+    .\.venv\Scripts\python.exe .\scripts\train_real_datasets.py
+    .\.venv\Scripts\python.exe -m pip install -r requirements-ml.txt   # optional: pandas/openpyxl for Excel panel audits
+    .\.venv\Scripts\python.exe .\scripts\fix_structural_leakage.py
+    ```

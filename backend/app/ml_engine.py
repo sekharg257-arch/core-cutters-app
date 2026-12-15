@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from functools import lru_cache
 import json
+import logging
 import math
 from pathlib import Path
 from typing import Any
@@ -13,12 +14,27 @@ import numpy as np
 from .forecaster import _linear_slope, analyze_piezo_fft
 from .rf_forest import predict_forest_proba
 
+logger = logging.getLogger("core_cutters.ml")
 
 MIN_BASELINE_SAMPLES = 10
 MODEL_NAME = "Hybrid RF + IsolationForest"
 MODEL_VERSION = "3.0.0"
 DISCLAIMER = "Early-warning anomaly indicator only; does not predict exact mine-collapse timing."
 ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
+CLEAN_ARTIFACTS_DIR = ARTIFACTS_DIR / "core_cutters_clean"
+RUNTIME_RF_FEATURES: tuple[str, ...] = (
+    "mq4_adc",
+    "mq135_adc",
+    "mq2_adc",
+    "temp_c",
+    "humidity_pct",
+    "piezo_adc",
+    "hx711_raw",
+    "distance_cm",
+    "accel_mag",
+    "gyro_mag",
+)
+_LEGACY_PANEL_LEAK_PREFIXES: tuple[str, ...] = ("SP", "SG", "LVTD", "PS", "Live Airbag")
 
 DEFAULT_SAMPLE_INTERVAL_MINUTES = 2.5 / 60.0
 PRECURSOR_SHORT_HORIZON_MINUTES = 5.0
@@ -62,10 +78,15 @@ _PRECURSOR_CHANNEL_SPECS: dict[str, tuple[float, float, float, float, bool]] = {
 def _load_rf_bundle() -> dict[str, Any] | None:
     model_path = ARTIFACTS_DIR / "rf_mine_model.joblib"
     if not model_path.is_file():
+        logger.warning(
+            "Supervised RF bundle missing at %s; falling back to unsupervised IsolationForest/PCA/Z-score scoring.",
+            model_path,
+        )
         return None
     try:
         return joblib.load(model_path)
-    except Exception:
+    except Exception as exc:
+        logger.warning("Failed to load RF bundle %s (%s); using unsupervised fallback.", model_path, type(exc).__name__)
         return None
 
 
@@ -100,6 +121,163 @@ def get_dataset_audit_report() -> dict[str, Any]:
         return json.loads(audit_path.read_text(encoding="utf-8"))
     except Exception:
         return {}
+
+
+def _safe_read_json(path: Path, default: Any) -> Any:
+    if not path.is_file():
+        return default
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def get_clean_models_status() -> dict[str, Any]:
+    """Inspect optional clean/GPU manifests & gitignored artifacts with deterministic fallbacks."""
+    clean_dir = CLEAN_ARTIFACTS_DIR
+    manifest_path = clean_dir / "clean_models_manifest.json"
+    gpu_path = clean_dir / "gpu_metrics.json"
+    noleak_metrics_path = clean_dir / "structural_convergence_noleak_metrics.json"
+
+    manifest = _safe_read_json(manifest_path, {})
+    gpu_entries = _safe_read_json(gpu_path, [])
+    noleak_metrics = _safe_read_json(noleak_metrics_path, {})
+
+    runtime_bundle = _load_rf_bundle()
+    runtime_features = list(runtime_bundle.get("feature_names", RUNTIME_RF_FEATURES)) if runtime_bundle else list(RUNTIME_RF_FEATURES)
+
+    models_status: dict[str, dict[str, Any]] = {}
+    available_count = 0
+    missing_count = 0
+
+    if isinstance(manifest, dict):
+        for artifact_name, meta in manifest.items():
+            if not isinstance(meta, dict):
+                continue
+            artifact_path = clean_dir / artifact_name
+            exists = artifact_path.is_file()
+            if exists:
+                available_count += 1
+            else:
+                missing_count += 1
+
+            feats = meta.get("features") if isinstance(meta.get("features"), list) else []
+            has_panel_leak_cols = any(
+                str(f).startswith(_LEGACY_PANEL_LEAK_PREFIXES) or str(f) == "Total Moment (kip ft)"
+                for f in feats
+            )
+            models_status[artifact_name] = {
+                "target": meta.get("target"),
+                "task_type": meta.get("task_type"),
+                "n_features": int(meta.get("n_features", len(feats))),
+                "status": "AVAILABLE" if exists else "MISSING_OPTIONAL_ARTIFACT",
+                "used_by_live_runtime": False,
+                "leakage_warning": has_panel_leak_cols,
+                "fallback_behavior": "Online Hybrid RF + IsolationForest inference uses live 10-channel telemetry.",
+            }
+
+    if isinstance(noleak_metrics, dict) and noleak_metrics:
+        nl_name = "structural_convergence_noleak.joblib"
+        nl_exists = (clean_dir / nl_name).is_file()
+        if nl_exists:
+            available_count += 1
+        else:
+            missing_count += 1
+        models_status[nl_name] = {
+            "target": noleak_metrics.get("target"),
+            "task_type": "classifier",
+            "n_features": len(noleak_metrics.get("features_used", [])),
+            "status": "AVAILABLE" if nl_exists else "MISSING_OPTIONAL_ARTIFACT",
+            "used_by_live_runtime": False,
+            "leakage_warning": False,
+            "split_strategy": noleak_metrics.get("split_strategy"),
+            "test_f1_macro": noleak_metrics.get("test_f1_macro"),
+        }
+
+    gpu_checkpoints: list[dict[str, Any]] = []
+    if isinstance(gpu_entries, list):
+        for entry in gpu_entries:
+            if not isinstance(entry, dict):
+                continue
+            raw_ckpt = str(entry.get("checkpoint", ""))
+            ckpt_name = Path(raw_ckpt.replace("\\", "/")).name if raw_ckpt else f"{entry.get('model', 'model')}_gru.pt"
+            ckpt_exists = (clean_dir / ckpt_name).is_file()
+            if ckpt_exists:
+                available_count += 1
+            else:
+                missing_count += 1
+            gpu_checkpoints.append({
+                "model": entry.get("model"),
+                "checkpoint_file": ckpt_name,
+                "device": entry.get("device"),
+                "test_samples": entry.get("test_samples"),
+                "rmse": entry.get("rmse"),
+                "r2": entry.get("r2"),
+                "status": "AVAILABLE" if ckpt_exists else "MISSING_OPTIONAL_ARTIFACT",
+                "used_by_live_runtime": False,
+            })
+
+    return {
+        "runtime_rf_artifact": "AVAILABLE" if runtime_bundle is not None else "FALLBACK_UNSUPERVISED_ONLY",
+        "runtime_features": runtime_features,
+        "manifest_present": manifest_path.is_file(),
+        "gpu_metrics_present": gpu_path.is_file(),
+        "noleak_metrics_present": noleak_metrics_path.is_file(),
+        "summary": {
+            "total_optional_artifacts": available_count + missing_count,
+            "available": available_count,
+            "missing_optional": missing_count,
+        },
+        "models": models_status,
+        "gpu_checkpoints": gpu_checkpoints,
+        "setup_steps": [
+            "python backend/scripts/train_rf_model.py",
+            "python backend/scripts/train_real_datasets.py",
+            "python backend/scripts/fix_structural_leakage.py",
+        ],
+    }
+
+
+def load_optional_clean_artifact(artifact_name: str) -> dict[str, Any]:
+    """Safely attempt to load an optional gitignored artifact without raising FileNotFoundError."""
+    safe_name = Path(artifact_name).name
+    target_path = CLEAN_ARTIFACTS_DIR / safe_name
+    if not target_path.is_file():
+        return {
+            "available": False,
+            "artifact": safe_name,
+            "status": "MISSING_OPTIONAL_ARTIFACT",
+            "fallback_active": True,
+            "message": (
+                f"Optional artifact '{safe_name}' is absent (gitignored for CI/fresh clones). "
+                "Runtime inference uses live Hybrid RF + IsolationForest."
+            ),
+        }
+    if safe_name.endswith(".pt"):
+        return {
+            "available": False,
+            "artifact": safe_name,
+            "status": "OFFLINE_PYTORCH_CHECKPOINT_ONLY",
+            "fallback_active": True,
+            "message": "PyTorch .pt checkpoints are offline research artifacts and not loaded in FastAPI runtime.",
+        }
+    try:
+        payload = joblib.load(target_path)
+        return {
+            "available": True,
+            "artifact": safe_name,
+            "status": "AVAILABLE",
+            "fallback_active": False,
+            "payload": payload,
+        }
+    except Exception as exc:
+        return {
+            "available": False,
+            "artifact": safe_name,
+            "status": "LOAD_ERROR_FALLBACK",
+            "fallback_active": True,
+            "message": f"Failed to load optional artifact '{safe_name}': {type(exc).__name__}",
+        }
 
 FEATURE_LABELS: dict[str, tuple[str, str]] = {
     "mq4_adc": ("MQ-4 Methane ADC", "gas"),
