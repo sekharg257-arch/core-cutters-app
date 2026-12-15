@@ -279,7 +279,7 @@ export function Layout({
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-bold tracking-tight flex items-center gap-1.5 whitespace-nowrap text-[#090D16] dark:text-white">
                 <span>CORE CUTTERS</span>
-                <span className="hidden md:inline-flex items-center whitespace-nowrap text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-50 text-amber-950 border border-amber-600 dark:bg-[#78350F]/85 dark:text-[#FEF08A] dark:border-[#F59E0B]">
+                <span className="hidden 2xl:inline-flex items-center whitespace-nowrap text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-50 text-amber-950 border border-amber-600 dark:bg-[#78350F]/85 dark:text-[#FEF08A] dark:border-[#F59E0B]">
                   ROYAL SAFETY
                 </span>
               </h1>
@@ -296,14 +296,14 @@ export function Layout({
                 <button
                   key={item.id}
                   onClick={() => onTabChange(item.id)}
-                  className={`royal-btn whitespace-nowrap shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold ${
+                  className={`royal-btn whitespace-nowrap shrink-0 flex items-center gap-1 px-2 2xl:px-2.5 py-1.5 rounded-lg text-xs font-semibold ${
                     active
                       ? "bg-[#FBBF24] hover:bg-[#F59E0B] text-[#090D16] font-bold shadow-sm"
                       : "text-[#1E293B] dark:text-[#E2E8F0] hover:bg-slate-100 dark:hover:bg-[#162033]"
                   }`}
                 >
                   {item.icon}
-                  <span>{item.label}</span>
+                  <span>{item.id === "settings" ? (<><span className="hidden 2xl:inline">Hardware &amp; </span><span>Nodes</span></>) : item.label}</span>
                   {item.badge !== undefined && item.badge > 0 && (
                     <span className="ml-0.5 px-1.5 py-0.5 text-[10px] rounded-full bg-[#881337] text-white border border-rose-400 font-semibold tabular-nums">
                       {item.badge}
@@ -320,8 +320,8 @@ export function Layout({
             </span>
 
             <span
-              title="Telemetry stream transport status"
-              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-mono font-semibold tabular-nums whitespace-nowrap shrink-0 ${wsBadge.box}`}
+              title={wsBadge.label}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2 2xl:px-2.5 py-1 rounded-full border text-[11px] font-mono font-semibold tabular-nums whitespace-nowrap shrink-0 max-w-[160px] 2xl:max-w-none ${wsBadge.box}`}
             >
               <span className="relative flex h-2 w-2 shrink-0">
                 {wsState === "LIVE_WS" && (
@@ -329,21 +329,22 @@ export function Layout({
                 )}
                 <span className={`relative inline-flex rounded-full h-2 w-2 ${wsBadge.dot}`} />
               </span>
-              <span>{wsBadge.label}</span>
+              <span className="truncate">{wsBadge.label}</span>
             </span>
 
             <button
               type="button"
               onClick={onToggleFocusMode}
               title={focusMode ? "Exit Focus Mode" : "Focus Mode (enlarge key telemetry metrics)"}
-              className={`royal-btn whitespace-nowrap shrink-0 hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${
+              className={`royal-btn whitespace-nowrap shrink-0 hidden md:inline-flex items-center gap-1 px-2 2xl:px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${
                 focusMode
                   ? "border-[#F59E0B] bg-[#FBBF24] text-[#090D16] font-bold"
                   : "border-[#CBD5E1] dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-[#162033] text-[#1E293B] dark:text-[#E2E8F0]"
               }`}
             >
               {focusMode ? <Minimize2 className="w-3.5 h-3.5 shrink-0" /> : <Maximize2 className="w-3.5 h-3.5 shrink-0" />}
-              <span>{focusMode ? "Exit Focus" : "Focus Mode"}</span>
+              <span className="hidden 2xl:inline">{focusMode ? "Exit Focus" : "Focus Mode"}</span>
+              <span className="2xl:hidden">{focusMode ? "Exit" : "Focus"}</span>
             </button>
 
             <button
@@ -353,10 +354,11 @@ export function Layout({
                 setGuideOpen(true);
               }}
               title="How to Use & Diagnostics Guide"
-              className="royal-btn animate-gold-ring whitespace-nowrap shrink-0 hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-600 dark:border-[#F59E0B] bg-amber-50 dark:bg-[#78350F]/80 hover:bg-amber-100 dark:hover:bg-[#78350F] text-xs font-semibold text-amber-950 dark:text-[#FEF08A]"
+              className="royal-btn animate-gold-ring whitespace-nowrap shrink-0 hidden sm:inline-flex items-center gap-1 px-2 2xl:px-2.5 py-1.5 rounded-lg border border-amber-600 dark:border-[#F59E0B] bg-amber-50 dark:bg-[#78350F]/80 hover:bg-amber-100 dark:hover:bg-[#78350F] text-xs font-semibold text-amber-950 dark:text-[#FEF08A]"
             >
               <HelpCircle className="w-3.5 h-3.5 shrink-0" />
-              <span>? Quick Guide</span>
+              <span className="hidden 2xl:inline">? Quick Guide</span>
+              <span className="2xl:hidden">Guide</span>
             </button>
 
             <select
@@ -364,7 +366,7 @@ export function Layout({
               title="Voice alert language"
               value={voiceLang}
               onChange={(e) => setVoiceLang(e.target.value as VoiceLang)}
-              className="hidden xl:block px-2 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-slate-600 bg-white dark:bg-[#1E293B] text-[#090D16] dark:text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
+              className="hidden 2xl:block px-2 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-slate-600 bg-white dark:bg-[#1E293B] text-[#090D16] dark:text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
             >
               <option value="en-IN">EN Voice</option>
               <option value="hi-IN">HI हिन्दी</option>
